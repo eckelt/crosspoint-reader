@@ -24,22 +24,16 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
+#include "components/icons/deskleafHome48.h"
 #include "fontIds.h"
 
 #if DESKLEAF_CALENDAR
-#include "components/icons/blocks.h"
-#include "components/icons/book.h"
-#include "components/icons/deskleafHome.h"
-#include "components/icons/folder.h"
-#include "components/icons/library.h"
-#include "components/icons/settings2.h"
-#include "components/icons/transfer.h"
 
 namespace {
 // Deskleaf springboard: the Home menu as a grid of icon tiles below the cover.
 constexpr int kSpringColumns = 3;
 constexpr int kSpringGap = 10;
-constexpr int kSpringIcon = 32;
+constexpr int kSpringIcon = 48;  // lucide at 48 px, no frame (components/icons/deskleafHome48.h)
 constexpr int kSpringMaxTileH = 104;
 
 Rect springboardRect(const GfxRenderer& renderer, const Rect& content) {
@@ -70,6 +64,7 @@ int springboardTileAt(const Rect& grid, const int count, const int x, const int 
 }
 
 const uint8_t* springboardIcon(const UIIcon icon, const std::string& label) {
+  using namespace home48;
   if (label == "Klicker") return PresentationIcon;
   if (label == "QR-Codes") return QrCodeIcon;
   if (label == "Checklisten") return ChecklistIcon;
