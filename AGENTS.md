@@ -33,7 +33,7 @@ take precedence over "Integration work targets `develop`" below.
   `CHECK`-style tests listed in `test/deskleaf_calendar/run.sh`. The fork CI does
   not run the CMake/gtest tree under `test/`.
 - **Config on the SD card:** the web file manager hides dot folders, so Deskleaf
-  config files may also sit in the SD root (`deskleaf-feed.txt`, `plan.json`).
+  config files may also sit in the SD root (`deskleaf-feed.txt`).
 
 ## FreeInk SDK
 

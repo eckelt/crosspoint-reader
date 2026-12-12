@@ -30,7 +30,7 @@ class HomeActivity final : public Activity {
 #else
   bool hasCalendarSlot() const { return false; }
 #endif
-  // Plan tile after "Heute", when plan.json exists in the SD root or /.crosspoint.
+  // Verfügbarkeit tile after "Heute" (PlanActivity, from the stored calendar weeks).
   bool hasPlan = false;
   bool hasPlanSlot() const { return hasCalendarSlot() && hasPlan; }
   bool hasContinueReading = false;

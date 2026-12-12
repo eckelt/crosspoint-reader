@@ -130,26 +130,19 @@ fetch first.
 
 ## Verfügbarkeit (Plan)
 
-The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows 13 whole weeks (Monday of this week to a Sunday) of workload from a
-booking backend's `/plan` API, and a week as a timeline on demand. It appears
-only when `plan.json` exists in the SD root (where the web file manager can
-put it) or in `/.crosspoint`; the root file wins:
-
-```json
-{"url": "https://<host>", "clientId": "...", "clientSecret": "..."}
-```
-
-`clientId`/`clientSecret` are a Cloudflare Access service token, sent as
-`CF-Access-Client-Id`/`CF-Access-Client-Secret` to that host only. The token
-sits in plain text on the card, and the TLS certificate is not checked (as for
-the other network features), so use an `https://` url and a token that only
-opens the `/plan` application. Like `deskleaf-feed.txt`, a `plan.json` in the
-root can be listed and downloaded by anyone on the network while File Transfer
-runs.
+The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows 13
+whole weeks (Monday of this week to a Sunday) of workload, and a week as a
+timeline on demand. It works from the calendar weeks stored on the card (see
+above), so it needs no network and no config of its own: own time comes from
+the calendar `Nils`, partner time (family, Kita) from `Ohana`, other calendars
+are left out, as in `/plan` of book.ecke.lt. Cancelled entries and entries
+marked free (`isFree`) do not block. Public holidays in Hamburg are computed on
+the device. Opening it starts the calendar's background sync (bridge, else
+Wi-Fi) when the last sync is older than an hour, and what it brings is drawn
+at once.
 
 - No header in either view; the grids start at the top of the screen.
-- Overview: from the Monday of the current week (the API's default without
-  `von`); own work black, partner time (family, Kita; `o`/`go`) light gray and
+- Overview: from the Monday of the current week; own work black, partner time (family, Kita; `o`/`go`) light gray and
   never blocking, free time white in a faint dotted outline. Switching
   between overview and week does a half refresh against ghosting. One row per week, weekends half as wide; each day is a small
   upright timeline (07:00 at the top, 20:00 at the bottom, a tick at 13:00):
@@ -160,7 +153,7 @@ runs.
 - A tap opens that day's week, Confirm the week last looked at (else this one): a 07–20 h timeline for Mo–Fr plus
   one narrow "Sa/So" column holding both weekend days, 13:00 line denser, the
   "KW 3" upright in the top-left corner and the month bottom right. Entries are frameless areas as in the
-  calendar: own ones light grey with bold title and time, partner ones (`k`)
+  calendar: own ones light grey with bold title and time, partner ones
   paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
   top. Entries overlapping one of their kind step right with a white outline;
   where own and partner time overlap, partner time takes the right third.
@@ -168,12 +161,7 @@ runs.
   buttons a week, Confirm steps through the day's entries, a tap selects the
   day or the entry under the finger. A selected entry shows a card with full
   title, date, time and place; Back closes it, then returns to the overview.
-- One request (`/plan/api/tage?von=&n=14`) brings two weeks: the one asked for
-  and the next, or the previous when stepping back. Up to eight weeks stay in
-  memory while Plan is open.
-- Wi-Fi: it joins a saved network by itself (a button press cancels), switches
-  the radio off after five minutes without a fetch and on leaving; there is no
-  network picker and no restart.
+- Up to eight weeks stay in memory while Verfügbarkeit is open.
 
 ## Notes from the Brain
 

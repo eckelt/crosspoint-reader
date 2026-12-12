@@ -2,17 +2,8 @@
 
 #if DESKLEAF_CALENDAR
 
-// clang-format off
-// HttpDownloader.h pulls Arduino/SdFat, whose macros collide with lwip's
-// ip4_addr.h unless seen first (see DeskleafWifiSync.cpp).
-#include "network/HttpDownloader.h"
-#include <ArduinoJson.h>
 #include <GfxRenderer.h>
-#include <HalGPIO.h>
-#include <HalStorage.h>
 #include <Logging.h>
-#include <WiFi.h>
-// clang-format on
 
 #include <algorithm>
 #include <cstdio>
@@ -22,22 +13,18 @@
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "deskleaf/CalendarView.h"
-#include "deskleaf/DeskleafWifiSync.h"
+#include "deskleaf/DeskleafCalendarService.h"
 #include "fontIds.h"
 
 namespace {
-constexpr size_t MAX_CONFIG_SIZE = 1024;
-constexpr size_t MAX_BODY_SIZE = 32 * 1024;
 // Bar span in the overview: 07:00-20:00, with a tick at 13:00 (half-day split).
 constexpr int BAR_FROM = 7 * 60;
 constexpr int BAR_TO = 20 * 60;
 constexpr int NOON = 13 * 60;
 // Overview: strip before a month's first day holding its name, upright.
 constexpr int MONTH_STRIP = 14;
-// The radio goes off after this long without a fetch; the next one rejoins.
-constexpr unsigned long WIFI_IDLE_MS = 5 * 60 * 1000;
-// Days per week-view request: the week asked for plus the next (or previous).
-constexpr int FETCH_DAYS = 14;
+// Opening syncs (bridge, else Wi-Fi) when the last sync is older than this.
+constexpr int64_t AUTO_SYNC_AGE_S = 60 * 60;
 
 const char* const WEEKDAYS[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
 const char* const MONTHS[] = {"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"};
@@ -107,93 +94,41 @@ std::string entryTitle(const deskleaf::plan::Entry& e) {
 }
 }  // namespace
 
-// ── Config and network ─────────────────────────────────────────────────────
+// ── Data: the stored calendar weeks ────────────────────────────────────────
 
-const char* PlanActivity::configPath() {
-  for (const char* path : {"/plan.json", "/.crosspoint/plan.json"}) {
-    if (Storage.exists(path)) return path;
-  }
-  return nullptr;
-}
-
-bool PlanActivity::loadConfig() {
-  configOk = false;
-  std::string raw;
-  const char* path = configPath();
-  if (!path || !Storage.readFileToString("PLAN", path, MAX_CONFIG_SIZE, raw)) return false;
-  JsonDocument doc;
-  if (deserializeJson(doc, raw) != DeserializationError::Ok) return false;
-  baseUrl = doc["url"] | "";
-  clientId = doc["clientId"] | "";
-  clientSecret = doc["clientSecret"] | "";
-  while (!baseUrl.empty() && baseUrl.back() == '/') baseUrl.pop_back();
-  configOk = !baseUrl.empty() && !clientId.empty() && !clientSecret.empty();
-  return configOk;
-}
-
-bool PlanActivity::fetch(const std::string& path, std::string& body) {
-  // Shared network layer: the Access headers go to the starting origin only,
-  // and the body is capped while it streams in.
-  body.clear();
-  bool tooLarge = false;
-  int code = 0;
-  HttpDownloader::FetchOptions opts;
-  opts.accept = "application/json";
-  opts.headers = {{"CF-Access-Client-Id", clientId}, {"CF-Access-Client-Secret", clientSecret}};
-  opts.statusOut = &code;
-  const bool ok = HttpDownloader::fetchUrl(
-      baseUrl + path,
-      [&](const uint8_t* data, const size_t len) {
-        if (body.size() + len > MAX_BODY_SIZE) {
-          tooLarge = true;
-          return false;
-        }
-        body.append(reinterpret_cast<const char*>(data), len);
-        return true;
-      },
-      opts);
-  if (ok) return true;
-  body.clear();
-  body.shrink_to_fit();
-  LOG_ERR("PLAN", "GET %s -> %d", path.c_str(), code);
-  char buf[48];
-  if (tooLarge) {
-    snprintf(buf, sizeof(buf), "Antwort zu groß");
-  } else if (code == 401 || code == 403) {
-    snprintf(buf, sizeof(buf), "Kein Zugang (HTTP %d)", code);
-  } else if (code <= 0) {
-    snprintf(buf, sizeof(buf), "Keine Verbindung");
-  } else {
-    snprintf(buf, sizeof(buf), "Serverfehler (HTTP %d)", code);
-  }
-  error = buf;
-  return false;
-}
-
+// The quarter from this week's Monday, one stored week at a time (a week's
+// events with notes can be large; only the busy ranges stay).
 void PlanActivity::loadOverview() {
-  std::string body;
-  const bool ok = fetch("/plan/api/auslastung?tage=" + std::to_string(deskleaf::plan::REQUEST_DAYS), body);
+  deskleaf::Date todayDate{};
+  if (!deskleaf::localToday(todayDate)) {
+    RenderLock lock(*this);
+    error = "Uhrzeit fehlt: erst synchronisieren";
+    state = State::FAILED;
+    return;
+  }
+  const std::string todayIso = deskleaf::isoString(todayDate);
+  const std::string first = deskleaf::plan::mondayOf(todayIso);
+  std::vector<Day> fresh(deskleaf::plan::REQUEST_DAYS);  // ~9 KB: heap, not the loop stack
+  std::vector<deskleaf::CalEvent> events;
+  for (int i = 0; i < deskleaf::plan::REQUEST_DAYS; i += 7) {
+    const int n = std::min(7, deskleaf::plan::REQUEST_DAYS - i);
+    deskleaf::Date from{};
+    deskleaf::parseIsoDate(deskleaf::plan::addDays(first, i), from);
+    deskleaf::CALENDAR.loadRange(from, deskleaf::addDays(from, n - 1), events);
+    deskleaf::plan::fillDays(events, deskleaf::plan::addDays(first, i), n, fresh.data() + i);
+  }
   RenderLock lock(*this);
-  if (!ok) {
-    state = State::FAILED;
-    return;
-  }
-  const int n = deskleaf::plan::parseOverview(body, days.data(), MAX_DAYS, today);
-  if (n <= 0) {
-    error = "Antwort unlesbar";
-    state = State::FAILED;
-    return;
-  }
-  dayCount = n;
+  std::copy(fresh.begin(), fresh.end(), days.begin());
+  dayCount = deskleaf::plan::REQUEST_DAYS;
+  today = todayIso;
   firstCell = (days[0].weekday + 6) % 7;
-  selected = 0;
-  for (int i = 0; i < dayCount; ++i) {
-    if (today == days[i].date) {
-      selected = i;
-      break;
+  if (state == State::LOADING || state == State::FAILED) {
+    selected = 0;
+    for (int i = 0; i < dayCount; ++i) {
+      if (today == days[i].date) selected = i;
     }
+    state = State::OVERVIEW;
   }
-  state = State::OVERVIEW;
 }
 
 const PlanActivity::Week* PlanActivity::findWeek(const std::string& monday) const {
@@ -203,102 +138,80 @@ const PlanActivity::Week* PlanActivity::findWeek(const std::string& monday) cons
   return nullptr;
 }
 
-void PlanActivity::loadWeek() {
-  std::string body;
-  const bool ok = fetch("/plan/api/tage?von=" + fetchFrom + "&n=" + std::to_string(FETCH_DAYS), body);
-  std::vector<deskleaf::plan::DayList> list;
-  const int n = ok ? deskleaf::plan::parseDays(body, list, FETCH_DAYS) : -1;
-  body.clear();
-  body.shrink_to_fit();
-  RenderLock lock(*this);
-  if (!ok) {
-    state = State::FAILED;
-    return;
-  }
-  if (n <= 0) {
-    error = n < 0 ? "Antwort unlesbar" : "Keine Tage in der Antwort";
-    state = State::FAILED;
-    return;
-  }
-  // Each response replaces the weeks it covers; the oldest cached weeks go first.
-  const std::string first = deskleaf::plan::mondayOf(fetchFrom);
-  for (const std::string& monday : {first, deskleaf::plan::addDays(first, 7)}) {
-    weeks.erase(std::remove_if(weeks.begin(), weeks.end(), [&](const Week& w) { return w.monday == monday; }),
-                weeks.end());
-    weeks.push_back(Week{monday, {}});
-  }
+// One week's entries from the card; the last few stay cached.
+void PlanActivity::loadWeek(const std::string& monday) {
+  if (findWeek(monday)) return;
+  deskleaf::Date from{};
+  if (!deskleaf::parseIsoDate(monday, from)) return;
+  std::vector<deskleaf::CalEvent> events;
+  deskleaf::CALENDAR.loadRange(from, deskleaf::addDays(from, 6), events);
+  Week week{monday, {}};
+  for (int d = 0; d < 7; ++d) week.days[d] = deskleaf::plan::entriesOn(events, deskleaf::plan::addDays(monday, d));
+  weeks.push_back(std::move(week));
   while (static_cast<int>(weeks.size()) > MAX_WEEKS) weeks.erase(weeks.begin());
-  for (auto& d : list) {
-    const std::string monday = deskleaf::plan::mondayOf(d.date);
-    for (Week& w : weeks) {
-      if (w.monday == monday) w.days[(deskleaf::plan::weekdayOf(d.date) + 6) % 7] = std::move(d.entries);
-    }
-  }
-  if (!findWeek(weekMonday)) {
-    error = "Woche fehlt in der Antwort";
-    state = State::FAILED;
-    return;
-  }
-  state = State::WEEK;
 }
 
-// Joins a saved network like the other Deskleaf views (no network picker); a
-// button press cancels. Sets `error` when it fails.
-bool PlanActivity::ensureOnline() {
-  if (WiFi.status() == WL_CONNECTED) return true;
-  if (deskleaf::wifisync::join([] { return gpio.rawInputActive(); }, "plan")) return true;
-  deskleaf::wifisync::leave();
-  error = "Kein WLAN";
-  return false;
+// A finished background sync: weeks it brought in are drawn at once.
+void PlanActivity::pollSync() {
+  if (!syncing) return;
+  deskleaf::CalendarState newState;
+  auto status = deskleaf::SyncStatus::Unchanged;
+  if (!deskleaf::bgsync::collect(newState, status)) return;
+  syncing = false;
+  if (status != deskleaf::SyncStatus::NewPayload && status != deskleaf::SyncStatus::StoreFailed &&
+      state != State::FAILED) {
+    return;
+  }
+  {
+    RenderLock lock(*this);
+    weeks.clear();
+  }
+  loadOverview();
+  if (state == State::WEEK) {
+    RenderLock lock(*this);
+    loadWeek(weekMonday);
+  }
+  requestUpdate();
 }
 
 void PlanActivity::onEnter() {
   Activity::onEnter();
-  if (!loadConfig()) {
-    state = State::FAILED;
-    const char* path = configPath();
-    error = path ? std::string(path) + " ungültig (url, clientId, clientSecret)" : std::string("plan.json fehlt");
-    requestUpdate();
-    return;
-  }
   state = State::LOADING;
-  pending = Pending::OVERVIEW;
+  loadOverview();
+  deskleaf::CalendarState calendarState;
+  deskleaf::CALENDAR.loadState(calendarState);
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  syncWanted =
+      state == State::FAILED || calendarState.lastSyncEpoch == 0 || now - calendarState.lastSyncEpoch > AUTO_SYNC_AGE_S;
   requestUpdate();
 }
 
 void PlanActivity::onExit() {
+  deskleaf::bgsync::stop();
+  syncing = false;
   Activity::onExit();
   weeks.clear();
   weeks.shrink_to_fit();
-  // Like the other Deskleaf views: radio off, no restart.
-  if (WiFi.getMode() != WIFI_MODE_NULL) deskleaf::wifisync::leave();
 }
 
 // ── Input ──────────────────────────────────────────────────────────────────
 
-// Shows a cached week at once; otherwise fetches it with the week after it,
-// or, when stepping backwards, with the week before it.
-void PlanActivity::openWeek(const std::string& monday, const int day, const bool backward) {
+void PlanActivity::openWeek(const std::string& monday, const int day) {
   RenderLock lock(*this);  // render reads weekMonday/weekDay/weekEntry together
+  loadWeek(monday);
   weekMonday = monday;
   weekDay = std::clamp(day, 0, 6);
   weekEntry = -1;
-  if (findWeek(monday)) {
-    state = State::WEEK;
-  } else {
-    fetchFrom = backward ? deskleaf::plan::addDays(monday, -7) : monday;
-    state = State::LOADING;
-    pending = Pending::WEEK;
-  }
+  state = State::WEEK;
   requestUpdate();
 }
 
 void PlanActivity::stepDay(const int delta) {
   const int next = weekDay + delta;
   if (next < 0) {
-    openWeek(deskleaf::plan::addDays(weekMonday, -7), 6, true);
+    openWeek(deskleaf::plan::addDays(weekMonday, -7), 6);
   } else if (next > 6) {
-    openWeek(deskleaf::plan::addDays(weekMonday, 7), 0, false);
+    openWeek(deskleaf::plan::addDays(weekMonday, 7), 0);
   } else {
     {
       RenderLock lock(*this);
@@ -390,26 +303,14 @@ void PlanActivity::tapWeek(const int px, const int py) {
 void PlanActivity::loop() {
   using B = MappedInputManager::Button;
 
-  // Network work runs here, after the "loading" frame is on screen.
-  if (pending != Pending::NONE) {
-    const Pending job = pending;
-    pending = Pending::NONE;
-    lastJob = job;
-    requestUpdateAndWait();
-    if (!ensureOnline()) {
-      RenderLock lock(*this);
-      state = State::FAILED;
-    } else {
-      job == Pending::OVERVIEW ? loadOverview() : loadWeek();
-      lastFetchMs = millis();
-    }
-    requestUpdate();
-    return;
+  // The sync starts after the first frame is on screen, and runs on its own task.
+  if (syncWanted && !syncing) {
+    syncWanted = false;
+    deskleaf::CalendarState calendarState;
+    deskleaf::CALENDAR.loadState(calendarState);
+    syncing = deskleaf::bgsync::start(calendarState);
   }
-
-  if (WiFi.getMode() != WIFI_MODE_NULL && millis() - lastFetchMs > WIFI_IDLE_MS) {
-    deskleaf::wifisync::leave();
-  }
+  pollSync();
 
   int tx = 0;
   int ty = 0;
@@ -427,7 +328,7 @@ void PlanActivity::loop() {
       if (open >= 0) {
         selected = open;
         const Day& d = days[open];
-        openWeek(deskleaf::plan::mondayOf(d.date), (d.weekday + 6) % 7, false);
+        openWeek(deskleaf::plan::mondayOf(d.date), (d.weekday + 6) % 7);
         return;
       }
       break;
@@ -472,11 +373,11 @@ void PlanActivity::loop() {
         return;
       }
       if (mappedInput.wasPressed(B::Up) || mappedInput.wasPressed(B::PageBack)) {
-        openWeek(deskleaf::plan::addDays(weekMonday, -7), weekDay, true);
+        openWeek(deskleaf::plan::addDays(weekMonday, -7), weekDay);
         return;
       }
       if (mappedInput.wasPressed(B::Down) || mappedInput.wasPressed(B::PageForward)) {
-        openWeek(deskleaf::plan::addDays(weekMonday, 7), weekDay, false);
+        openWeek(deskleaf::plan::addDays(weekMonday, 7), weekDay);
         return;
       }
       break;
@@ -492,9 +393,8 @@ void PlanActivity::loop() {
         }
         return;
       }
-      if (mappedInput.wasPressed(B::Confirm) && configOk) {
-        state = State::LOADING;
-        pending = lastJob == Pending::WEEK && dayCount > 0 ? Pending::WEEK : Pending::OVERVIEW;
+      if (mappedInput.wasPressed(B::Confirm) && !syncing) {
+        syncWanted = true;
         requestUpdate();
       }
       break;
@@ -605,7 +505,8 @@ void PlanActivity::render(RenderLock&&) {
     const int lh = renderer.getLineHeight(UI_10_FONT_ID);
     const int top = (pageHeight - lh) / 2;
     if (state == State::FAILED) {
-      renderer.drawCenteredText(UI_10_FONT_ID, top, "Keine Daten abrufbar", true, EpdFontFamily::BOLD);
+      renderer.drawCenteredText(UI_10_FONT_ID, top, syncing ? "Synchronisiert …" : "Keine Daten", true,
+                                EpdFontFamily::BOLD);
       const auto lines =
           renderer.wrappedText(UI_10_FONT_ID, error.c_str(), pageWidth - 2 * metrics.contentSidePadding, 3);
       int y = top + lh + 10;
@@ -613,7 +514,7 @@ void PlanActivity::render(RenderLock&&) {
         renderer.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
         y += lh;
       }
-      const auto labels = mappedInput.mapLabels(tr(STR_BACK), configOk ? tr(STR_RETRY) : "", "", "");
+      const auto labels = mappedInput.mapLabels(tr(STR_BACK), syncing ? "" : tr(STR_RETRY), "", "");
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     } else {
       renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_LOADING));

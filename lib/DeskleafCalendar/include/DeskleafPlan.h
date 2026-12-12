@@ -5,6 +5,10 @@
 #include <string>
 #include <vector>
 
+namespace deskleaf {
+struct CalEvent;
+}
+
 // Data model and JSON parsing for PlanActivity, kept free of Arduino headers (lib/DeskleafCalendar)
 // so host tests can cover it.
 namespace deskleaf::plan {
@@ -73,5 +77,22 @@ struct Block {
   std::vector<int> items;
 };
 std::vector<Block> blocks(const std::vector<Entry>& entries);
+
+// ── From the stored calendar (no network) ──────────────────────────────────
+// Own time comes from OWN_CALENDAR, the partner's (family, Kita) from
+// PARTNER_CALENDAR; other calendars are left out, as in /plan of book.ecke.lt.
+// Cancelled entries and entries marked free do not block.
+constexpr const char* OWN_CALENDAR = "Nils";
+constexpr const char* PARTNER_CALENDAR = "Ohana";
+
+// Public holiday in Hamburg on that date: its name, or nullptr.
+const char* hamburgHoliday(const std::string& date);
+
+// Fills out[0..n) with the days from `first`: weekday, holiday, all-day and the
+// merged busy ranges, own and partner apart. Events may be any superset.
+void fillDays(const std::vector<CalEvent>& events, const std::string& first, int n, Day* out);
+
+// That day's entries: all-day first, then by start; duplicates once.
+std::vector<Entry> entriesOn(const std::vector<CalEvent>& events, const std::string& date);
 
 }  // namespace deskleaf::plan

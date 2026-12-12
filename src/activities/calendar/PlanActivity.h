@@ -7,30 +7,17 @@
 #include "DeskleafPlan.h"
 #include "activities/Activity.h"
 
-// Read-only planner view for a booking backend's /plan API: a quarter of
-// workload at a glance, and a week as a 07-20 h timeline on demand (two weeks
-// per request, kept while the view is open). Fork-only feature.
+// Read-only availability view ("Verfügbarkeit"): a quarter of workload at a
+// glance, and a week as a 07-20 h timeline on demand. Fork-only feature.
 //
-// Deskleaf builds only. The Home tile (after "Heute") appears only when
-// plan.json exists in the SD root or in /.crosspoint (the web file manager
-// hides dot folders, so the root is the easy place):
-//   {"url": "https://<host>", "clientId": "...", "clientSecret": "..."}
-// clientId/clientSecret are a Cloudflare Access service token, sent as
-// CF-Access-Client-Id / CF-Access-Client-Secret headers (starting origin only).
-// It joins a saved network by itself (a button press cancels), switches the
-// radio off after five minutes without a fetch and on exit, and never restarts.
-// The token sits in plain text on the SD card, and like the other network
-// features the TLS certificate is not verified (setInsecure).
-//
-// Endpoints (JSON):
-//   GET /plan/api/auslastung?tage=N -> {"heute","tage":[{"d","w","f","g","b":[[from,to],...]}]}
-//   GET /plan/api/tage?von=YYYY-MM-DD&n=14 -> {"tage":[{"d","termine":[{"von","bis","t","o","g","frei","k"}]}]}
+// Deskleaf builds only. Works from the calendar weeks stored on the SD card
+// (DeskleafCalendarService), so it is there offline: own time from the
+// calendar "Nils", the partner's (family, Kita) from "Ohana", holidays in
+// Hamburg computed on the device. Opening it syncs in the background (bridge,
+// else Wi-Fi) when the last sync is older than an hour, and redraws with what
+// the sync brought.
 class PlanActivity final : public Activity {
  public:
-  // The config file in use, or nullptr when there is none.
-  static const char* configPath();
-  static bool isConfigured() { return configPath() != nullptr; }
-
   explicit PlanActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Plan", renderer, mappedInput) {}
 
@@ -38,7 +25,7 @@ class PlanActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool preventAutoSleep() override { return state == State::LOADING; }
+  bool preventAutoSleep() override { return state == State::LOADING || syncing; }
 
   using Day = deskleaf::plan::Day;
   using Entry = deskleaf::plan::Entry;
@@ -46,19 +33,12 @@ class PlanActivity final : public Activity {
 
  private:
   enum class State { LOADING, OVERVIEW, WEEK, FAILED };
-  enum class Pending { NONE, OVERVIEW, WEEK };
 
   State state = State::LOADING;
   State shownState = State::LOADING;  // what is on the panel, for the refresh mode
-  Pending pending = Pending::NONE;
-  Pending lastJob = Pending::NONE;  // for "Nochmal"
   std::string error;
-
-  std::string baseUrl;
-  std::string clientId;
-  std::string clientSecret;
-  bool configOk = false;
-  unsigned long lastFetchMs = 0;
+  bool syncWanted = false;  // start a background sync with the next loop pass
+  bool syncing = false;
 
   std::array<Day, MAX_DAYS> days{};
   int dayCount = 0;
@@ -66,7 +46,7 @@ class PlanActivity final : public Activity {
   int firstCell = 0;  // grid cell of days[0]; cell 0 is the Monday on or before it
   int selected = 0;   // day the Woche button opens: today, or the day last looked at
 
-  // Week view. Fetched weeks stay cached (oldest dropped first).
+  // Week view. Loaded weeks stay cached (oldest dropped first).
   struct Week {
     std::string monday;
     std::array<std::vector<Entry>, 7> days;
@@ -74,18 +54,15 @@ class PlanActivity final : public Activity {
   static constexpr int MAX_WEEKS = 8;
   std::vector<Week> weeks;
   std::string weekMonday;
-  int weekDay = 0;        // 0 = Monday
-  int weekEntry = -1;     // index into that day's entries, -1 = none
-  std::string fetchFrom;  // first day of the pending two-week fetch
+  int weekDay = 0;     // 0 = Monday
+  int weekEntry = -1;  // index into that day's entries, -1 = none
 
-  bool loadConfig();
-  bool ensureOnline();
-  bool fetch(const std::string& path, std::string& body);
   void loadOverview();
-  void loadWeek();
+  void loadWeek(const std::string& monday);
+  void pollSync();
   const Week* findWeek(const std::string& monday) const;
   const Day* overviewDay(const std::string& date) const;
-  void openWeek(const std::string& monday, int day, bool backward);
+  void openWeek(const std::string& monday, int day);
   void stepDay(int delta);
   void tapWeek(int px, int py);
   void leaveWeek();

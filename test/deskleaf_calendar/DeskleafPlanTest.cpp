@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "DeskleafCalendar.h"
 #include "DeskleafPlan.h"
 
 using namespace deskleaf::plan;
@@ -138,6 +139,65 @@ void blockClusters() {
 }
 }  // namespace
 
+deskleaf::CalEvent ev(const char* start, const char* end, const char* calendar, const char* subject = "T",
+                      bool allDay = false) {
+  deskleaf::CalEvent e;
+  e.start = start;
+  e.end = end;
+  e.calendar = calendar;
+  e.subject = subject;
+  e.isAllDay = allDay;
+  return e;
+}
+
+void holidays() {
+  CHECK(std::string(hamburgHoliday("2027-03-26")) == "Karfreitag");  // Easter 2027: 28 March
+  CHECK(std::string(hamburgHoliday("2027-03-29")) == "Ostermontag");
+  CHECK(std::string(hamburgHoliday("2027-05-06")) == "Christi Himmelfahrt");
+  CHECK(std::string(hamburgHoliday("2027-05-17")) == "Pfingstmontag");
+  CHECK(std::string(hamburgHoliday("2026-10-31")) == "Reformationstag");
+  CHECK(hamburgHoliday("2026-12-24") == nullptr);
+  CHECK(hamburgHoliday("2026-06-04") == nullptr);  // Fronleichnam is no holiday in Hamburg
+  CHECK(hamburgHoliday("kein Datum") == nullptr);
+}
+
+void fromCalendar() {
+  std::vector<deskleaf::CalEvent> events = {
+      ev("2026-12-14T09:00:00", "2026-12-14T12:00:00", "Nils", "Suiteify"),
+      ev("2026-12-14T11:00:00", "2026-12-14T13:00:00", "Nils", "Call"),
+      ev("2026-12-14T15:00:00", "2026-12-14T16:00:00", "Ohana", "Kita"),
+      ev("2026-12-14T14:00:00", "2026-12-14T15:00:00", "doodle", "Vorschlag"),  // other calendar: left out
+      ev("2026-12-15T00:00:00", "2026-12-16T00:00:00", "Ohana", "Kita zu", true),
+      ev("2026-12-16T10:00:00", "2026-12-18T12:00:00", "Nils", "Workshop"),  // three days, timed
+      ev("2026-12-14T17:00:00", "2026-12-14T18:00:00", "Nils", "Fokus"),
+  };
+  events.back().isFree = true;  // marked free: shown, not busy
+  std::array<Day, 5> days{};
+  fillDays(events, "2026-12-14", 5, days.data());
+  CHECK(std::string(days[0].date) == "2026-12-14" && days[0].weekday == 1);
+  CHECK(days[0].rangeCount == 1 && days[0].ranges[0][0] == 540 && days[0].ranges[0][1] == 780);  // merged
+  CHECK(days[0].otherRangeCount == 1 && days[0].otherRanges[0][0] == 900);
+  CHECK(!days[1].allDay && days[1].otherAllDay && days[1].rangeCount == 0);
+  CHECK(days[2].rangeCount == 1 && days[2].ranges[0][0] == 600 && days[2].ranges[0][1] == 1440);
+  CHECK(days[3].allDay && days[3].rangeCount == 0);  // the middle day of the workshop
+  CHECK(days[4].rangeCount == 1 && days[4].ranges[0][0] == 0 && days[4].ranges[0][1] == 720);
+
+  const auto mon = entriesOn(events, "2026-12-14");
+  CHECK(mon.size() == 4);  // Suiteify, Call, Kita, Fokus; not the doodle one
+  CHECK(mon[0].title == "Suiteify" && mon[2].other && mon[2].title == "Kita");
+  CHECK(mon[3].free && mon[3].title == "Fokus");
+  const auto tue = entriesOn(events, "2026-12-15");
+  CHECK(tue.size() == 1 && tue[0].allDay && tue[0].other);
+  const auto thu = entriesOn(events, "2026-12-17");
+  CHECK(thu.size() == 1 && thu[0].allDay);
+  // A week lists a multi-day event once per stored week; it shows once.
+  events.push_back(events[0]);
+  CHECK(entriesOn(events, "2026-12-14").size() == 4);
+  events.back().isCancelled = true;
+  events[0].isCancelled = true;
+  CHECK(entriesOn(events, "2026-12-14").size() == 3);
+}
+
 int runPlanTests() {
   overview();
   limits();
@@ -147,5 +207,7 @@ int runPlanTests() {
   dates();
   weekDays();
   blockClusters();
+  holidays();
+  fromCalendar();
   return failures;
 }
