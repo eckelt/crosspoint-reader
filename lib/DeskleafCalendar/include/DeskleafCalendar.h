@@ -219,6 +219,10 @@ struct ActivityRecord {
 };
 std::vector<std::string> activityHistoryLines(const std::vector<ActivityRecord>& records, size_t maxLen = 240);
 
+// Appends `line` (without newline) to a newline-separated log and keeps only
+// the last maxLines lines, e.g. the Wi-Fi visits in wifi.hist.
+std::string appendHistoryLine(const std::string& existing, const std::string& line, size_t maxLines);
+
 // --- Notes (Markdown from the Obsidian vault) ----------------------------
 // Line-based subset for the e-ink notes: headings, bullets, tasks and rules.
 // HTML comments are dropped; **bold**, `code` and links lose their markup

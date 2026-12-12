@@ -75,7 +75,7 @@ bool due(const std::string& announced, const int64_t lastAttempt) {
 
 bool install(GfxRenderer* renderer, const std::string& version, const AbortCheck shouldAbort) {
   LOG_INF("UPD", "Installing firmware %s (running %s)", version.c_str(), CROSSPOINT_VERSION);
-  if (!wifisync::join(shouldAbort)) {
+  if (!wifisync::join(shouldAbort, "update")) {
     LOG_ERR("UPD", "No Wi-Fi for the update");
     wifisync::leave();
     return false;

@@ -31,7 +31,7 @@ bool aborted() { return abortFlag.load(); }
 void worker(void*) {
   size_t saved = 0;
   if (wantTodos) todos::noteAttempt();  // before joining: no network in range counts too
-  const bool up = wifisync::join(&aborted);
+  const bool up = wifisync::join(&aborted, "inbox");
   if (up) {
     if (wantInbox && !aborted()) saved = wifisync::fetchInbox(&aborted).size();
     if (wantTodos && !aborted()) todos::syncOverWifi(&aborted);

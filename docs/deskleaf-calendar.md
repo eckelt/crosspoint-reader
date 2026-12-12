@@ -93,6 +93,10 @@ The to-do list adds `todos.txt` (the last list from the worker),
 `todo-queue.txt` (taps not yet sent) and `todo-attempt.txt` (time of the last
 Wi-Fi visit for it); `spick-rescued` marks the one-time move of old notes;
 `hirn/` and `hirn-stamp.txt` hold the Brain's notes (see below).
+`wifi.hist` logs every Wi-Fi visit (the last 400), to measure what Wi-Fi costs
+the battery: `<epoch ms> <ok|fail> <ms with the radio on> <mV at join> <purpose>`
+per line, purpose one of `weeks`, `extras`, `inbox`, `update`, `plan`. It stays
+on the card for now; sending it with the telemetry comes later.
 
 ## Spick and Heute
 

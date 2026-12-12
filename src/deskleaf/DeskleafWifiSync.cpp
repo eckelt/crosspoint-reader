@@ -12,8 +12,11 @@
 #include <cstdio>
 // clang-format on
 
+#include <BatteryMonitor.h>
 #include <HalStorage.h>
+#include <sys/time.h>
 
+#include "DeskleafCalendar.h"
 #include "DeskleafFeed.h"
 #include "WifiCredentialStore.h"
 #include "util/TaskWatchdog.h"
@@ -27,6 +30,36 @@ constexpr unsigned long kJoinTimeoutMs = 8000;
 constexpr int kMaxNetworks = 3;      // bounds the time spent when none is around
 constexpr size_t kMaxBody = 512 * 1024;  // a few weeks are tens of KB
 int g_lastHttp = 0;
+
+// The visit leave() logs: started by the first join() with the radio off.
+constexpr const char* kVisitLogPath = "/.crosspoint/deskleaf/wifi.hist";
+constexpr size_t kMaxVisits = 400;
+bool g_visitOpen = false;
+bool g_visitJoined = false;
+unsigned long g_visitStartMs = 0;
+int64_t g_visitEpochMs = 0;
+uint16_t g_visitMv = 0;
+char g_visitPurpose[12] = "";
+
+int64_t epochMs() {
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  return static_cast<int64_t>(tv.tv_sec) * 1000 + tv.tv_usec / 1000;
+}
+
+void logVisit() {
+  if (!g_visitOpen) return;
+  g_visitOpen = false;
+  if (g_visitEpochMs < 1700000000000LL) return;  // no clock, no useful time
+  char line[80];
+  snprintf(line, sizeof(line), "%lld %s %lu %u %s", static_cast<long long>(g_visitEpochMs),
+           g_visitJoined ? "ok" : "fail", static_cast<unsigned long>(millis() - g_visitStartMs),
+           static_cast<unsigned>(g_visitMv), g_visitPurpose);
+  const std::string existing =
+      Storage.exists(kVisitLogPath) ? std::string(Storage.readFile(kVisitLogPath).c_str()) : std::string();
+  Storage.ensureDirectoryExists("/.crosspoint/deskleaf");
+  Storage.writeFile(kVisitLogPath, String(appendHistoryLine(existing, line, kMaxVisits).c_str()));
+}
 
 std::string trimmed(const std::string& s) {
   const size_t a = s.find_first_not_of(" \t\r\n");
@@ -76,8 +109,25 @@ bool configured() {
   return readConfig(token, base);
 }
 
-bool join(const AbortCheck shouldAbort) {
+static bool joinAny(AbortCheck shouldAbort);
+
+bool join(const AbortCheck shouldAbort, const char* purpose) {
   if (WiFi.status() == WL_CONNECTED) return true;
+  if (!g_visitOpen) {
+    g_visitOpen = true;
+    g_visitJoined = false;
+    g_visitStartMs = millis();
+    g_visitEpochMs = epochMs();
+    g_visitMv = BatteryMonitor().readMillivolts();
+    snprintf(g_visitPurpose, sizeof(g_visitPurpose), "%s", purpose ? purpose : "");
+  }
+  const bool joined = joinAny(shouldAbort);
+  if (joined) g_visitJoined = true;
+  return joined;
+}
+
+// Tries the saved networks, the last one first.
+static bool joinAny(const AbortCheck shouldAbort) {
   WIFI_STORE.loadFromFile();
   const std::string last = WIFI_STORE.getLastConnectedSsid();
   int tried = 0;
@@ -214,6 +264,7 @@ std::vector<std::string> fetchInbox(const AbortCheck shouldAbort) {
 void leave() {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
+  logVisit();
 }
 
 }  // namespace deskleaf::wifisync

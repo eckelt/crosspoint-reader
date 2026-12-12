@@ -376,6 +376,14 @@ static void testBatteryHistory() {
   CHECK(acts.size() == 1 && acts[0] == "XACT:1794040705123:5;1794040800456:4\n");
 }
 
+static void testHistoryLog() {
+  CHECK(appendHistoryLine("", "a", 3) == "a\n");
+  CHECK(appendHistoryLine("a\nb", "c", 3) == "a\nb\nc\n");  // missing newline added
+  CHECK(appendHistoryLine("a\nb\nc\n", "d", 3) == "b\nc\nd\n");
+  CHECK(appendHistoryLine("a\nb\nc\nd\n", "e", 2) == "d\ne\n");
+  CHECK(appendHistoryLine("a\n", "b", 0).empty());
+}
+
 int runFeedTests();
 int runKnowledgeTests();
 int runPlanTests();
@@ -384,6 +392,7 @@ int main() {
   testAttendees();
   testHashContract();
   testBatteryHistory();
+  testHistoryLog();
   testNotes();
   testWeekSync();
   testDaySelection();

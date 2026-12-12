@@ -867,4 +867,20 @@ std::vector<CascadeBox> layoutCascade(const std::vector<LayoutInput>& inputs, co
   return out;
 }
 
+std::string appendHistoryLine(const std::string& existing, const std::string& line, const size_t maxLines) {
+  if (maxLines == 0) return {};
+  std::string out = existing;
+  if (!out.empty() && out.back() != '\n') out += '\n';
+  out += line;
+  out += '\n';
+  size_t lines = 0;
+  for (const char c : out) lines += c == '\n';
+  size_t pos = 0;
+  while (lines > maxLines) {
+    pos = out.find('\n', pos) + 1;
+    --lines;
+  }
+  return out.substr(pos);
+}
+
 }  // namespace deskleaf

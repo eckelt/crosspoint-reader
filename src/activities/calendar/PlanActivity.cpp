@@ -246,7 +246,7 @@ void PlanActivity::loadWeek() {
 // button press cancels. Sets `error` when it fails.
 bool PlanActivity::ensureOnline() {
   if (WiFi.status() == WL_CONNECTED) return true;
-  if (deskleaf::wifisync::join([] { return gpio.rawInputActive(); })) return true;
+  if (deskleaf::wifisync::join([] { return gpio.rawInputActive(); }, "plan")) return true;
   deskleaf::wifisync::leave();
   error = "Kein WLAN";
   return false;

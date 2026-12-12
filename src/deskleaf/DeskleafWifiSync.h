@@ -15,8 +15,10 @@ namespace deskleaf::wifisync {
 bool configured();
 
 // Joins the last network first, then the other saved ones, each for a few
-// seconds. True once connected; the caller ends with leave().
-bool join(AbortCheck shouldAbort);
+// seconds. True once connected; the caller ends with leave(). Each visit, joined
+// or not, is logged by leave() in wifi.hist with its `purpose` (a short word),
+// to measure what Wi-Fi costs the battery.
+bool join(AbortCheck shouldAbort, const char* purpose = "sync");
 
 // Week frames for `weeks` weeks from `monday` ("YYYY-MM-DD"; "" = this week),
 // into `body`. NewPayload on success, otherwise why not.
@@ -37,7 +39,9 @@ int getText(const std::string& path, std::string& body, size_t maxBytes, AbortCh
 // order. Needs Wi-Fi up; an abort ends it between files.
 std::vector<std::string> fetchInbox(AbortCheck shouldAbort = nullptr);
 
-// Disconnects and switches the radio off.
+// Disconnects and switches the radio off, and logs the visit:
+// "<epoch ms> <ok|fail> <ms with the radio on> <mV at join> <purpose>" per line
+// in /.crosspoint/deskleaf/wifi.hist (the last 400 visits).
 void leave();
 
 }  // namespace deskleaf::wifisync

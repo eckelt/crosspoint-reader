@@ -599,7 +599,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
     SyncStatus viaWifi = SyncStatus::BridgeNotFound;
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     state.lastWifiResult = -1;
-    if (wifisync::join(shouldAbort)) {
+    if (wifisync::join(shouldAbort, "weeks")) {
       // The Brain's notes first, before the weeks body takes memory; always when the user is looking.
       hirn::fetchOverWifi(wifi == WifiFallback::Now, shouldAbort);
       viaWifi = wifisync::fetchWeeks(mondayIso(today, -kWifiWeeksBack), kWifiWeeks, body);
@@ -659,7 +659,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   if ((inboxWaiting || todosDue || hirnDue) && r.status != SyncStatus::Aborted && wifisync::configured()) {
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     if (todosDue) todos::noteAttempt();  // before joining: no network in range counts too
-    if (wifisync::join(shouldAbort)) {
+    if (wifisync::join(shouldAbort, "extras")) {
       if (inboxWaiting) noteInbox(state, wifisync::fetchInbox(shouldAbort));
       if (todosDue) todos::syncOverWifi(shouldAbort);
       if (!bridgeAnswered) hirn::fetchOverWifi(hirnDue, shouldAbort);  // else the bridge relays them
