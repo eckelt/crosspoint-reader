@@ -100,6 +100,10 @@ void weekDays() {
   CHECK(out.size() == 2 && out[1].entries.size() == 1 && out[1].entries[0].other);
   CHECK(out.size() == 2 && !out[0].entries[0].other);
   CHECK(parseDays(R"({"tage":5})", out, 14) == -1);
+  // The middle of a multi-day event comes as 00:00-24:00 without "g".
+  CHECK(parseDays(R"({"tage":[{"d":"2026-12-15","termine":[{"von":0,"bis":1440,"t":"Geblockt","g":0}]}]})", out, 14) ==
+        1);
+  CHECK(out.size() == 1 && out[0].entries.size() == 1 && out[0].entries[0].allDay);
 }
 
 void blockClusters() {

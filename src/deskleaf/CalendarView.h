@@ -47,6 +47,9 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, Date
 
 bool isWeekend(Date d);
 
+// Faint fill of ordinary events (12.5 % dots on white). Plan reuses it.
+void fillFaint(const GfxRenderer& r, int x, int y, int w, int h);
+
 // Free-day motif plus caption, filling [top, bottom).
 void drawFreeDay(const GfxRenderer& r, const char* caption, int top, int bottom);
 

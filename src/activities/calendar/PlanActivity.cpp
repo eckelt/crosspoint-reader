@@ -21,6 +21,7 @@
 #include "I18n.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "deskleaf/CalendarView.h"
 #include "deskleaf/DeskleafWifiSync.h"
 #include "fontIds.h"
 
@@ -69,6 +70,25 @@ std::string weekRange(const std::string& monday) {
              MONTHS[m1 - 1]);
   }
   return buf;
+}
+
+// Frameless areas: own time light gray, partner time paler (faint dots),
+// rounded like the calendar's boxes.
+void fillArea(const GfxRenderer& r, const int x, const int y, const int w, const int h, const bool partner) {
+  if (w <= 0 || h <= 0) return;
+  const int radius = std::min(4, std::min(w, h) / 2);
+  if (partner) {
+    deskleaf::view::fillFaint(r, x, y, w, h);
+    r.maskRoundedRectOutsideCorners(x, y, w, h, radius, Color::White);
+  } else {
+    r.fillRoundedRect(x, y, w, h, radius, Color::LightGray);
+  }
+}
+
+// Hour rule as dots: dense for 13:00, sparse otherwise. A dithered 1 px row
+// vanishes on every other line, so the dots are placed by hand.
+void dottedRule(const GfxRenderer& r, const int x0, const int x1, const int y, const bool strong) {
+  for (int x = x0; x < x1; x += strong ? 2 : 4) r.drawPixel(x, y);
 }
 
 std::string entryTitle(const deskleaf::plan::Entry& e) {
@@ -525,7 +545,7 @@ PlanActivity::WeekLayout PlanActivity::weekLayout(const Week& week) const {
   l.weekdayW = w * 2 / 11;
   l.weekendW = l.weekdayW / 2;
   l.headY = metrics.topPadding + metrics.headerHeight + 2;
-  l.headH = smallH + 6;
+  l.headH = lineH + 8;
   l.allDayY = l.headY + l.headH;
   bool anyAllDay = false;
   for (const auto& d : week.days) {
@@ -663,7 +683,7 @@ void PlanActivity::renderWeek() {
   // Hour lines and labels, 13:00 darker (half-day split).
   for (int h = BAR_FROM / 60; h <= BAR_TO / 60; ++h) {
     const int y = l.minuteY(h * 60);
-    renderer.fillRectDither(l.x + l.gutter, y, right - l.x - l.gutter, 1, h * 60 == NOON ? DarkGray : LightGray);
+    dottedRule(renderer, l.x + l.gutter, right, y, h * 60 == NOON);
     char label[3];
     snprintf(label, sizeof(label), "%02d", h);
     renderer.drawText(SMALL_FONT_ID, l.x, y - smallH / 2, label);
@@ -684,14 +704,21 @@ void PlanActivity::renderWeek() {
     } else {
       snprintf(head, sizeof(head), "Sa/So");
     }
-    const char* label = c < 5 && renderer.getTextWidth(SMALL_FONT_ID, head) + 4 > w ? head + 3 : head;
+    // Like the calendar: bold heads, the selected one a black pill.
+    int headFont = UI_10_FONT_ID;
+    EpdFontFamily::Style headStyle = EpdFontFamily::BOLD;
+    if (renderer.getTextWidth(headFont, head, headStyle) + 6 > w) {
+      headFont = SMALL_FONT_ID;
+      headStyle = EpdFontFamily::REGULAR;
+    }
+    const char* label = c < 5 && renderer.getTextWidth(headFont, head, headStyle) + 4 > w ? head + 3 : head;
     bool isToday = false;
     for (int d = c; d <= lastDay; ++d) isToday = isToday || deskleaf::plan::addDays(weekMonday, d) == today;
-    if (selCol) renderer.fillRect(x, l.headY, w, l.headH, true);
-    const int tw = renderer.getTextWidth(SMALL_FONT_ID, label);
-    renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, l.headY + 3, label, !selCol);
-    if (isToday) renderer.drawLine(x + 2, l.headY + l.headH - 2, x + w - 3, l.headY + l.headH - 2, !selCol);
-    renderer.drawLine(x, l.headY, x, gridBottom, true);
+    if (selCol) renderer.fillRoundedRect(x + 1, l.headY, w - 2, l.headH, 4, Color::Black);
+    const int tw = renderer.getTextWidth(headFont, label, headStyle);
+    const int ty0 = l.headY + (l.headH - renderer.getLineHeight(headFont)) / 2;
+    renderer.drawText(headFont, x + (w - tw) / 2, ty0, label, !selCol, headStyle);
+    if (isToday) renderer.drawLine(x + 4, l.headY + l.headH - 3, x + w - 5, l.headY + l.headH - 3, 2, !selCol);
 
     // All-day strip: the column's first all-day entry, "+" when there are more.
     if (l.allDayH > 0) {
@@ -707,13 +734,12 @@ void PlanActivity::renderWeek() {
       if (first) {
         const int ay = l.allDayY + 2;
         const int ah = l.allDayH - 4;
-        renderer.fillRectDither(x + 2, ay, w - 3, ah, first->other ? LightGray : DarkGray);
-        renderer.fillRect(x + 3, ay + 1, w - 5, smallH, false);
+        fillArea(renderer, x + 2, ay, w - 4, ah, first->other);
         std::string text = entryTitle(*first);
         if (count > 1) text = "+" + std::to_string(count - 1) + " " + text;
         const std::string cut = renderer.truncatedText(SMALL_FONT_ID, text.c_str(), w - 7);
         renderer.drawText(SMALL_FONT_ID, x + 4, ay + 1, cut.c_str());
-        if (chosen && chosen->allDay && selCol) renderer.drawRect(x + 1, ay - 1, w - 1, ah + 2, 2, true);
+        if (chosen && chosen->allDay && selCol) renderer.drawRoundedRect(x + 1, ay - 1, w - 2, ah + 2, 2, 4, true);
       }
     }
 
@@ -721,53 +747,57 @@ void PlanActivity::renderWeek() {
       const auto& entries = week->days[d];
       const bool sel = d == weekDay;
       // Timeline blocks: partner time first, own entries on top of it.
-      for (const auto& b : deskleaf::plan::blocks(entries)) {
+      const auto dayBlocks = deskleaf::plan::blocks(entries);
+      for (const auto& b : dayBlocks) {
         // Entries outside 07-20 h stay inside the grid, as thin blocks at its edges.
-        const int y0 = std::min(l.minuteY(b.from), gridBottom - 6);
-        const int y1 = std::max(l.minuteY(b.to), y0 + 6);
-        const int bx = x + 2;
-        const int bw = b.other ? w - 3 : w - 6;
+        // A pixel off each end keeps back-to-back blocks apart.
+        const int y0 = std::min(l.minuteY(b.from), gridBottom - 6) + 1;
+        const int y1 = std::max(l.minuteY(b.to) - 1, y0 + 5);
+        // Calendar look: frameless areas. Where own and
+        // partner time overlap they share the column: own two thirds on the
+        // left, partner a third on the right, with a small gap between.
+        bool shared = false;
+        for (const auto& o : dayBlocks) shared = shared || (o.other != b.other && o.from < b.to && b.from < o.to);
+        const int inner = w - 4;
+        const int split = inner * 2 / 3;
+        const int bx = shared && b.other ? x + 2 + split + 2 : x + 2;
+        const int bw = !shared ? inner : (b.other ? inner - split - 2 : split);
         const int bh = y1 - y0;
         bool hasChosen = false;
         for (const int i : b.items) hasChosen = hasChosen || (sel && &entries[i] == chosen);
-        if (b.other) {
-          renderer.fillRectDither(bx, y0, bw, bh, LightGray);
-          renderer.drawRect(bx, y0, bw, bh, 1, true);
-        } else {
-          renderer.fillRect(bx, y0, bw, bh, false);
-          bool allFree = true;
-          for (const int i : b.items) allFree = allFree && entries[i].free;
-          renderer.drawRect(bx, y0, bw, bh, allFree ? 1 : 2, true);
-        }
-        if (hasChosen) renderer.drawRect(bx - 1, y0 - 1, bw + 2, bh + 2, 3, true);
+        fillArea(renderer, bx, y0, bw, bh, b.other);
+        if (hasChosen) renderer.drawRoundedRect(bx - 1, y0 - 1, bw + 2, bh + 2, 2, 5, true);
 
-        // Text per entry while it fits: start time, then up to two title lines.
-        const int tx = bx + 3;
-        const int textW = bw - 6;
+        // Per entry while it fits: bold title (two lines), then the time.
+        const int tx = bx + 4;
+        const int textW = bw - 7;
+        const int titleH = renderer.getLineHeight(UI_10_FONT_ID);
+        const auto titleStyle = b.other ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD;
         int ty = y0 + 2;
         for (const int i : b.items) {
-          if (textW < 8 || ty + smallH > y1) break;
+          if (textW < 20 || ty + smallH > y1) break;  // narrow partner strips stay plain
           const Entry& e = entries[i];
-          if (!b.other) {
-            const std::string t = renderer.truncatedText(SMALL_FONT_ID, clock(e.from).c_str(), textW);
+          const std::string title = entryTitle(e);
+          const bool big = ty + titleH <= y1;
+          const int font = big ? UI_10_FONT_ID : SMALL_FONT_ID;
+          const int lh = big ? titleH : smallH;
+          const auto style = big ? titleStyle : EpdFontFamily::REGULAR;
+          for (const auto& line : renderer.wrappedText(font, title.c_str(), textW, 2, style)) {
+            if (ty + lh > y1) break;
+            renderer.drawText(font, tx, ty, line.c_str(), true, style);
+            ty += lh;
+          }
+          if (ty + smallH <= y1) {
+            const std::string when = clock(e.from) + "–" + clock(e.to);
+            const std::string t = renderer.truncatedText(SMALL_FONT_ID, when.c_str(), textW);
             renderer.drawText(SMALL_FONT_ID, tx, ty, t.c_str());
             ty += smallH;
           }
-          const std::string title = entryTitle(e);
-          const auto lines = renderer.wrappedText(SMALL_FONT_ID, title.c_str(), textW, b.other ? 1 : 2);
-          for (const auto& line : lines) {
-            if (ty + smallH > y1) break;
-            if (b.other)
-              renderer.fillRect(tx - 1, ty, renderer.getTextWidth(SMALL_FONT_ID, line.c_str()) + 2, smallH, false);
-            renderer.drawText(SMALL_FONT_ID, tx, ty, line.c_str());
-            ty += smallH;
-          }
-          ty += 2;
+          ty += 3;
         }
       }
     }
   }
-  renderer.drawLine(right - 1, l.headY, right - 1, gridBottom, true);
 
   // Detail panel for the selected entry, or the day's summary.
   const int left = metrics.contentSidePadding;

@@ -139,9 +139,11 @@ runs.
   07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
   Left/Right move a day, Up/Down or the page buttons a week.
 - Confirm or a tap opens that day's week: a 07–20 h timeline for Mo–Fr plus
-  one narrow "Sa/So" column holding both weekend days, 13:00 line darker. Own entries are white blocks with
-  start time and title, partner entries (`k`) grey, all-day entries a strip on
-  top. Overlapping entries of one kind share a block.
+  one narrow "Sa/So" column holding both weekend days, 13:00 line darker. Entries are frameless areas as in the
+  calendar: own ones light grey with bold title and time, partner ones (`k`)
+  paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
+  top. Overlapping entries of one kind share an area; where own and partner
+  time overlap, partner time takes the right third of the column.
 - In the week, Left/Right move a day (across week ends), Up/Down or the page
   buttons a week, Confirm steps through the day's entries (shown in the panel
   below the grid), a tap selects the day or the entry under the finger; Back

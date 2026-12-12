@@ -41,7 +41,9 @@ Entry readEntry(JsonObjectConst t) {
   Entry e;
   e.from = static_cast<uint16_t>(std::clamp(static_cast<int>(t["von"] | 0), 0, 1440));
   e.to = static_cast<uint16_t>(std::clamp(static_cast<int>(t["bis"] | 0), 0, 1440));
-  e.allDay = (t["g"] | 0) != 0;
+  // A timed entry spanning the whole day (the middle of a multi-day event)
+  // counts as all-day, or it would swallow the day's timeline.
+  e.allDay = (t["g"] | 0) != 0 || (e.from == 0 && e.to >= 1440);
   e.free = (t["frei"] | 0) != 0;
   e.other = (t["k"] | 0) != 0;
   e.title = t["t"] | "";

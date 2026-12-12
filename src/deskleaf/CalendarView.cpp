@@ -210,6 +210,8 @@ int drawNotes(const GfxRenderer& r, const std::vector<NoteBlock>& blocks, const 
   return -1;
 }
 
+}  // namespace
+
 // Event fills, lighter than the renderer's grays so text stays crisp:
 // ordinary events 12.5 % dots, the family calendar 25 % (LightGray).
 void fillFaint(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
@@ -219,6 +221,8 @@ void fillFaint(const GfxRenderer& r, const int x, const int y, const int w, cons
     for (int xx = x + ((phase - x) % 4 + 4) % 4; xx < x + w; xx += 4) r.drawPixel(xx, yy);
   }
 }
+
+namespace {
 
 // Dark-gray ring with the event's fill inside.
 void fillEventBox(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int radius,
