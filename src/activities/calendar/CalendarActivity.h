@@ -29,6 +29,8 @@ class CalendarActivity final : public Activity {
   bool preventAutoSleep() override { return syncing; }
   // A last-frame sleep would skip the calendar sleep screen and its timer syncs.
   bool bypassesQuickResume() const override { return true; }
+  // A swipe up from the bottom edge returns to today instead of going home.
+  bool handleHomeGesture() override;
 
  private:
   enum class View : uint8_t { Day, Popup, Detail, Note };

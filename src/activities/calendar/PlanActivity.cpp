@@ -100,6 +100,12 @@ std::string entryTitle(const deskleaf::plan::Entry& e) {
 
 std::string PlanActivity::startDate;
 
+bool PlanActivity::handleHomeGesture() {
+  if (state != State::WEEK || today.empty()) return false;
+  openWeek(deskleaf::plan::mondayOf(today), (deskleaf::plan::weekdayOf(today) + 6) % 7);
+  return true;
+}
+
 void PlanActivity::openDay(const std::string& date) {
   CalendarActivity::openDayOf(date);
   activityManager.goToCalendar();
@@ -360,6 +366,10 @@ void PlanActivity::loop() {
       break;
     }
     case State::WEEK: {
+      if (mappedInput.wasReaderMenuSwipeUp()) {  // home-key boards: the bottom-edge swipe
+        handleHomeGesture();
+        return;
+      }
       if (mappedInput.wasPressed(B::Back)) {
         // Back closes the entry card first, then returns to the overview.
         if (weekEntry >= 0) {

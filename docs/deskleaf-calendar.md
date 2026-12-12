@@ -15,10 +15,11 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   timer wake cancels it and boots normally.
 - **Home → Calendar**: three zoom levels in one app: the day (this view),
   the week and the quarter (the Verfügbarkeit views below). Left/Right or
-  swipes page days, Confirm ("Woche") opens the cursor's week; so does a
-  header tap when today is shown, otherwise it returns to today. In the week a
-  tap on a day's head opens that day here, Back zooms out to the quarter and
-  from there home. A long press on Confirm or a long touch syncs. A tap on an event
+  swipes page days. Confirm ("Woche") or a tap on the header opens the shown
+  day's week, and in the week a tap on a day's head opens that day here: the
+  position stays. A swipe up from the bottom edge returns to today (in the
+  week: this week) instead of going home. Back zooms out from the week to the
+  quarter and from there home. A long press on Confirm or a long touch syncs. A tap on an event
   in the day view opens a popup card over the faded day (when, calendar,
   title, icon chips, place, organizer, notes preview; as tall as its
   content). A tap on the card or Confirm opens the detail page with its own

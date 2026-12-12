@@ -201,6 +201,13 @@ void CalendarActivity::step(const int direction) {
   show();
 }
 
+bool CalendarActivity::handleHomeGesture() {
+  if (view != View::Day) return false;  // an open event: the gesture goes home as usual
+  cursor = today;
+  show();
+  return true;
+}
+
 // The week and the quarter are the availability views: the cursor's week opens there.
 void CalendarActivity::cycleView() {
   PlanActivity::openWeekOf(deskleaf::isoString(cursor));
@@ -350,6 +357,12 @@ void CalendarActivity::loop() {
   }
 
   if (!mappedInput.hasTouch()) return;
+  // Up from the bottom edge: back to today (on boards with a home key; the
+  // others deliver it as the home gesture, see handleHomeGesture).
+  if (mappedInput.wasReaderMenuSwipeUp()) {
+    handleHomeGesture();
+    return;
+  }
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Up) {
     step(+1);
@@ -367,27 +380,8 @@ void CalendarActivity::loop() {
   }
   if (!mappedInput.wasScreenTapped(tx, ty)) return;
   if (ty < headerHeight) {
-    // Tapping the header opens the week when today is already shown,
-    // otherwise it returns to today.
-    const auto weekMonday = [](deskleaf::Date d) { return deskleaf::addDays(d, -deskleaf::weekdayMon0(d)); };
-    bool onToday = false;
-    switch (view) {
-      case View::Day:
-        onToday = deskleaf::sameDate(cursor, today) ||
-                  (deskleaf::view::isWeekend(cursor) && deskleaf::view::isWeekend(today) &&
-                   deskleaf::sameDate(weekMonday(cursor), weekMonday(today)));
-        break;
-      case View::Popup:
-      case View::Detail:
-      case View::Note:
-        break;
-    }
-    cursor = today;
-    if (onToday) {
-      cycleView();
-    } else {
-      show();
-    }
+    // The header switches to the shown day's week; the position stays.
+    cycleView();
     return;
   }
   if (view == View::Day) {
