@@ -21,8 +21,10 @@ bool configured();
 bool join(AbortCheck shouldAbort, const char* purpose = "sync");
 
 // Week frames for `weeks` weeks from `monday` ("YYYY-MM-DD"; "" = this week),
-// into `body`. NewPayload on success, otherwise why not.
-SyncStatus fetchWeeks(const std::string& monday, int weeks, std::string& body);
+// into `body`. With `have` (the stored hashes, "HASH8,HASH8,..." one per week)
+// only the weeks that differ come back: Unchanged when none does, else
+// NewPayload; otherwise why not.
+SyncStatus fetchWeeks(const std::string& monday, int weeks, std::string& body, const std::string& have = "");
 
 // HTTP status of the last fetchWeeks(), 0 when the worker never answered.
 int lastHttpStatus();

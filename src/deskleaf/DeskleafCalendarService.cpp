@@ -60,8 +60,6 @@ constexpr size_t kMaxFile = 2 * 1024 * 1024;  // a week, the state or the legacy
 constexpr uint32_t kFirstWakeMinutes = 2;
 // Wi-Fi fallback (DeskleafWifiSync.h): at most hourly from timer wakes, last week to two weeks ahead.
 constexpr int64_t kWifiFallbackIntervalSec = 60 * 60;
-constexpr int kWifiWeeksBack = 1;
-constexpr int kWifiWeeks = 4;
 
 // The Monday `weeksOffset` weeks from today's week, as "YYYY-MM-DD".
 std::string mondayIso(const Date today, const int weeksOffset) {
@@ -312,6 +310,44 @@ bool applyWeekFrames(const char* body, size_t len, const std::vector<WeekEntry>&
   pruneOutside(window, index);
   if (!saveIndex(index)) ok = false;
   return ok;
+}
+
+// The window over Wi-Fi, in parts of six weeks so one answer stays small: this week and the
+// ones ahead first, the past last. Each part sends the stored hashes and gets
+// only the weeks that differ. NewPayload when any week changed, Unchanged when
+// none did, StoreFailed when one could not be stored; a failed fetch ends it.
+SyncStatus fetchWindowOverWifi(const std::vector<WeekEntry>& window, std::vector<WeekEntry>& index,
+                               const AbortCheck shouldAbort) {
+  constexpr int kPart = 6;  // ~10 KB a busy week: one answer stays well below the heap
+  struct Range {
+    int from, to;
+  };
+  std::vector<Range> parts;
+  for (int i = kWeeksBack; i < kWindowWeeks; i += kPart) parts.push_back({i, std::min(i + kPart, kWindowWeeks)});
+  for (int i = 0; i < kWeeksBack; i += kPart) parts.push_back({i, std::min(i + kPart, kWeeksBack)});
+  bool changed = false;
+  bool storeFailed = false;
+  for (const Range& part : parts) {
+    const int from = part.from;
+    const int to = std::min(part.to, static_cast<int>(window.size()));
+    if (from >= to) continue;
+    if (shouldAbort && shouldAbort()) return SyncStatus::Aborted;
+    std::string have;
+    char hex[10];
+    for (int i = from; i < to; ++i) {
+      snprintf(hex, sizeof(hex), "%s%08lX", i == from ? "" : ",",
+               static_cast<unsigned long>(indexHash(index, window[i].monday)));
+      have += hex;
+    }
+    std::string body;
+    const SyncStatus status = wifisync::fetchWeeks(window[from].monday, to - from, body, have);
+    if (status == SyncStatus::Unchanged) continue;
+    if (status != SyncStatus::NewPayload) return status;
+    changed = true;
+    if (!applyWeekFrames(body.data(), body.size(), window, index)) storeFailed = true;
+  }
+  if (storeFailed) return SyncStatus::StoreFailed;
+  return changed ? SyncStatus::NewPayload : SyncStatus::Unchanged;
 }
 
 // The Brain's notes and today's list the bridge appended (K/T frames), so the
@@ -588,21 +624,21 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   if (r.status == SyncStatus::BridgeNotFound) noteActivity(ActivityType::BridgeUnavailable);
 
   // No bridge: the same week frames over Wi-Fi from the Deskleaf worker, for the
-  // weeks around today. The bridge resends any week that differs next time.
+  // whole window like the bridge. The stored hashes go along, so only weeks that
+  // changed come back; an unchanged window writes nothing and redraws nothing.
   const int64_t now = static_cast<int64_t>(time(nullptr));
   const bool bridgeMissing = r.status == SyncStatus::BridgeNotFound || r.status == SyncStatus::ConnectFailed;
   const bool wifiDue = wifi == WifiFallback::Now ||
                        (wifi == WifiFallback::Hourly && now - state.lastWifiEpoch >= kWifiFallbackIntervalSec);
   if (bridgeMissing && wifiDue && wifisync::configured()) {
     state.lastWifiEpoch = now;
-    std::string body;
     SyncStatus viaWifi = SyncStatus::BridgeNotFound;
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     state.lastWifiResult = -1;
     if (wifisync::join(shouldAbort, "weeks")) {
       // The Brain's notes first, before the weeks body takes memory; always when the user is looking.
       hirn::fetchOverWifi(wifi == WifiFallback::Now, shouldAbort);
-      viaWifi = wifisync::fetchWeeks(mondayIso(today, -kWifiWeeksBack), kWifiWeeks, body);
+      viaWifi = fetchWindowOverWifi(window, index, shouldAbort);
       const int http = wifisync::lastHttpStatus();
       state.lastWifiResult = static_cast<int16_t>(http > 0 ? http : -2);
       // Without the bridge nobody announces releases or inbox files: check both while Wi-Fi is up.
@@ -616,13 +652,13 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
     }
     wifisync::leave();
     LOG_INF("DSK", "Wi-Fi fallback: %s", syncStatusText(viaWifi));
-    if (viaWifi == SyncStatus::NewPayload) {
-      if (!applyWeekFrames(body.data(), body.size(), window, index)) viaWifi = SyncStatus::StoreFailed;
+    if (viaWifi == SyncStatus::NewPayload || viaWifi == SyncStatus::Unchanged || viaWifi == SyncStatus::StoreFailed) {
       freePayload(r);
       r = SyncResult{};
       r.status = viaWifi;
-      if (forceRedraw) *forceRedraw = true;
-      if (viaWifi == SyncStatus::NewPayload) {
+      if (forceRedraw) *forceRedraw = viaWifi != SyncStatus::Unchanged;
+      if (viaWifi == SyncStatus::Unchanged && pruneOutside(window, index)) saveIndex(index);
+      if (viaWifi != SyncStatus::StoreFailed) {
         state.lastSyncEpoch = now;
         state.lastVia = 2;
         state.payloadHash = weekSetHash(windowOf(today, index));

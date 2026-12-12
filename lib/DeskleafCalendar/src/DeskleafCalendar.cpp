@@ -227,7 +227,7 @@ bool parsePayload(const char* json, size_t len, std::vector<CalEvent>& out) {
   JsonObject f = filter.add<JsonObject>();
   for (const char* key : {"start", "end", "subject", "summary", "location", "organizer", "importance",
                           "hasAttachments", "meetingPlatform", "isRecurring", "isMoved", "isCancelled", "isAllDay",
-                          "notes", "hasObsidianNote", "calendar", "numAttendees", "attendees"}) {
+                          "notes", "hasObsidianNote", "calendar", "numAttendees", "attendees", "isFree"}) {
     f[key] = true;
   }
   JsonDocument doc;
@@ -252,6 +252,7 @@ bool parsePayload(const char* json, size_t len, std::vector<CalEvent>& out) {
     ev.isCancelled = e["isCancelled"] | false;
     ev.isAllDay = e["isAllDay"] | false;
     ev.hasObsidianNote = e["hasObsidianNote"] | false;
+    ev.isFree = e["isFree"] | false;
     ev.numAttendees = e["numAttendees"] | 0;
     for (JsonVariantConst name : e["attendees"].as<JsonArrayConst>()) {
       if (name.is<const char*>()) ev.attendees.emplace_back(name.as<const char*>());

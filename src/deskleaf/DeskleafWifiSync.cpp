@@ -145,11 +145,12 @@ static bool joinAny(const AbortCheck shouldAbort) {
   return false;
 }
 
-SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& body) {
+SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& body, const std::string& have) {
   std::string token, base;
   if (!readConfig(token, base)) return SyncStatus::BridgeNotFound;
   std::string url = base + "/display/weeks?weeks=" + std::to_string(weeks);
   if (!monday.empty()) url += "&monday=" + monday;
+  if (!have.empty()) url += "&have=" + have;
   body.clear();
   bool tooLarge = false;
   const bool ok = HttpDownloader::fetchUrl(
@@ -170,7 +171,7 @@ SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& b
     return HttpDownloader::lastStatus() == 0 ? SyncStatus::ConnectFailed : SyncStatus::Timeout;
   }
   LOG_INF("DSK", "Wi-Fi fallback: %u bytes of week frames", static_cast<unsigned>(body.size()));
-  return SyncStatus::NewPayload;
+  return body.empty() ? SyncStatus::Unchanged : SyncStatus::NewPayload;
 }
 
 int lastHttpStatus() { return g_lastHttp; }

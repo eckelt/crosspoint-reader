@@ -35,6 +35,7 @@ struct CalEvent {
   bool isCancelled = false;
   bool isAllDay = false;
   bool hasObsidianNote = false;
+  bool isFree = false;  // marked free (TRANSP:TRANSPARENT): does not block the time
   int numAttendees = 0;
   std::vector<std::string> attendees;  // names of the others, when the bridge sends them
 

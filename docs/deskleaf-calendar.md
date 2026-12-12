@@ -69,6 +69,14 @@ without stored notes) or the to-do hash (FNV-1a of the stored list) differs
 from the worker's, the bridge appends `K:<n>\n<JSON>\n` and `T:<n>\n<list>\n`
 after the weeks, so the device needs no Wi-Fi visit for them.
 
+Without the bridge the device fetches the same 40-week window over Wi-Fi
+itself (hourly, or at once when the calendar is opened), in parts of up to six
+weeks: this week and the ones ahead first, the past last. Each request sends
+`have=<HASH8>,<HASH8>,...`, the stored hash per week, and the worker answers
+only with the weeks that differ; an unchanged window is an empty body, so
+nothing is written and nothing redrawn. Entries marked free in the calendar
+(`TRANSP:TRANSPARENT`) carry `isFree: true`.
+
 The X4 Pro notes the events only it sees (sleep screen redrawn, bridge not
 found, a new firmware at the first sync after an update) in `activity.hist`
 and sends them first as `XACT:<epoch ms>:<type>;...` lines (types as the

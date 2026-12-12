@@ -40,6 +40,8 @@ static std::string replace(std::string s, const std::string& a, const std::strin
 
 static void testHashContract() {
   CHECK(hashOf("[]") == 0x811C9DC5u);
+  // Same vectors as the worker's weekHashHex (deskleaf-for-ai, display-weeks.test.mjs).
+  CHECK(weekHash("a", 1) == 0xE40C292Cu && weekHash("foobar", 6) == 0xBF9CF968u && weekHash("", 0) == 0u);
   CHECK(hashOf("[" + kEv1 + "]") == 0x272257CDu);
   CHECK(hashOf("[" + kEv1 + "," + kEv2 + "]") == 0xF26E1C55u);
   CHECK(hashOf("[" + kEv2 + "," + kEv1 + "]") == 0xF26E1C55u);
