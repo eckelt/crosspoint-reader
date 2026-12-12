@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rasterizes the SVGs next to this script to the 20x20 title-row icons and
 prints them as C arrays for src/deskleaf/EventIcons.h. Needs rsvg-convert and
-Pillow. teams/meet/ne/zoom.svg come from deskleaf-for-obsidian/resources."""
+Pillow. teams/meet/ne.svg come from deskleaf-for-obsidian/resources, zoom.svg from the booking page (eckelt/booking)."""
 import io
 import os
 import subprocess

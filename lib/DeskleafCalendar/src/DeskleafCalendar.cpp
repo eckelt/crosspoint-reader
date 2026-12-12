@@ -154,8 +154,27 @@ bool CalEvent::isOnSite() const {
 std::string CalEvent::organizerName() const {
   std::string name = normalizeHashText(organizer);
   if (name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+  const size_t at = name.find('@');
+  if (at != std::string::npos && name.find(' ') == std::string::npos) {
+    // "Olaf.Tietze@lotto24.de" reads as "Olaf Tietze"; "chefin@example.com" stays.
+    const std::string local = name.substr(0, at);
+    if (local.find_first_of("._") == std::string::npos) return name;
+    std::string out;
+    bool start = true;
+    for (const char c : local) {
+      if (c == '.' || c == '_') {
+        if (!out.empty() && out.back() != ' ') out += ' ';
+        start = true;
+        continue;
+      }
+      out += start && c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+      start = false;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out.empty() ? name : out;
+  }
   const size_t comma = name.find(',');
-  if (name.find('@') != std::string::npos || comma == std::string::npos ||
+  if (at != std::string::npos || comma == std::string::npos ||
       name.find(',', comma + 1) != std::string::npos) {
     return name;
   }

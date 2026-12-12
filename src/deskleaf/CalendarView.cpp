@@ -730,14 +730,16 @@ struct Chip {
   std::string label;
 };
 
+// In the order the event box shows its icons, left to right: attachment,
+// series, where it happens. So nothing jumps between box, card and page.
 std::vector<Chip> chipsFor(const CalEvent& e) {
   std::vector<Chip> chips;
+  if (e.hasAttachments) chips.push_back({icons::kAttachment, "Anhang"});
+  if (e.isRecurring) chips.push_back({e.isMoved ? icons::kSeriesMoved : icons::kSeries, e.isMoved ? "verschoben" : "Serie"});
   if (const unsigned char* place = placeIcon(e)) {
     const char* label = platformLabel(e.platform());
     chips.push_back({place, label ? label : "Vor Ort"});
   }
-  if (e.isRecurring) chips.push_back({e.isMoved ? icons::kSeriesMoved : icons::kSeries, e.isMoved ? "verschoben" : "Serie"});
-  if (e.hasAttachments) chips.push_back({icons::kAttachment, "Anhang"});
   if (e.hasObsidianNote || e.location.find("obsidian://") != std::string::npos) chips.push_back({nullptr, "Notiz"});
   if (e.isImportant()) chips.push_back({nullptr, "wichtig"});
   if (e.isCancelled) chips.push_back({nullptr, "abgesagt"});
@@ -911,47 +913,100 @@ int drawAttendeeColumns(const GfxRenderer& r, const std::vector<std::string>& at
 }
 
 // Popup card body; draw=false measures. Returns the y below the content.
+// The duration: "2 h", "1 h 30 min", "40 min"; empty when unknown.
+std::string durationText(const int minutes) {
+  if (minutes <= 0) return std::string();
+  char dur[24];
+  if (minutes % 60 == 0) {
+    std::snprintf(dur, sizeof(dur), "%d h", minutes / 60);
+  } else if (minutes > 60) {
+    std::snprintf(dur, sizeof(dur), "%d h %d min", minutes / 60, minutes % 60);
+  } else {
+    std::snprintf(dur, sizeof(dur), "%d min", minutes);
+  }
+  return dur;
+}
+
+// The card: the event box, large. Title, then the time in bold with duration
+// and date, who and where, a preview of the notes; below a rule the icons with
+// their labels, the calendar and "Details".
 int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const int w, const int bottom,
               const bool draw) {
-  // When, and the calendar as a small tag on the right.
-  const int tagW = r.getTextWidth(SMALL_FONT_ID, e.calendar.c_str(), EpdFontFamily::BOLD) + 14;
-  const int whenW = e.calendar.empty() ? w : w - tagW - 8;
-  const std::string when = r.truncatedText(SMALL_FONT_ID, whenLine(e).c_str(), whenW);
+  const int titleH = r.getLineHeight(UI_12_FONT_ID);
+  const int lh = r.getLineHeight(UI_10_FONT_ID);
   const int smallH = r.getLineHeight(SMALL_FONT_ID);
-  if (draw) {
-    r.drawText(SMALL_FONT_ID, x, y + 2, when.c_str(), true);
-    if (!e.calendar.empty()) {
-      r.drawRoundedRect(x + w - tagW, y, tagW, smallH + 4, 1, 8, true);
-      r.drawText(SMALL_FONT_ID, x + w - tagW + 7, y + 2, e.calendar.c_str(), true, EpdFontFamily::BOLD);
-    }
-  }
-  y += smallH + 10;
   const int titleLines =
       std::max(1, static_cast<int>(r.wrappedText(UI_12_FONT_ID, e.subject.c_str(), w, 3, EpdFontFamily::BOLD).size()));
   if (draw) drawLines(r, UI_12_FONT_ID, x, y, w, e.subject, 3, bottom, true, EpdFontFamily::BOLD);
-  y += titleLines * r.getLineHeight(UI_12_FONT_ID) + 6;
-  y = drawChips(r, chipsFor(e), x, y, w, draw);
+  y += titleLines * titleH + 4;
 
-  const std::string place = e.isOnSite() ? e.displayLocation() : std::string();
-  const std::string who = whoLine(e);
-  const std::string notes = plainNotes(e.notes);
-  if (!place.empty() || !who.empty() || !notes.empty()) {
-    y += 8;
-    if (draw) r.drawLine(x, y, x + w, y, true);
-    y += 2;
+  // When: the time bold, then duration and date.
+  std::string bold;
+  std::string rest;
+  if (e.lastDate() != e.startDate()) {
+    rest = whenLine(e);
+  } else if (e.isAllDay) {
+    bold = "ganztägig";
+    rest = "  ·  " + shortDate(e.startDate());
+  } else {
+    bold = hhmm(e.startMinutes()) + "–" + hhmm(e.endMinutes() % (24 * 60));
+    const std::string dur = durationText(e.endMinutes() - e.startMinutes());
+    rest = (dur.empty() ? "" : "  ·  " + dur) + "  ·  " + shortDate(e.startDate());
   }
-  y = drawField(r, "Ort", place, x, y, w, bottom, draw);
-  y = drawField(r, "Organisation", who, x, y, w, bottom, draw);
+  if (draw) {
+    int cx = x;
+    if (!bold.empty()) {
+      r.drawText(UI_10_FONT_ID, cx, y, bold.c_str(), true, EpdFontFamily::BOLD);
+      cx += r.getTextWidth(UI_10_FONT_ID, bold.c_str(), EpdFontFamily::BOLD);
+    }
+    const std::string tail = r.truncatedText(UI_10_FONT_ID, rest.c_str(), std::max(0, x + w - cx));
+    r.drawText(UI_10_FONT_ID, cx, y, tail.c_str(), true);
+  }
+  y += lh + 2;
+
+  // Who, then where when it happens on site.
+  const std::string who = whoLine(e);
+  if (!who.empty()) {
+    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, true);
+    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size())) * lh;
+  }
+  const std::string place = e.isOnSite() ? e.displayLocation() : std::string();
+  if (!place.empty()) {
+    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, true);
+    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size())) * lh;
+  }
+  const std::string notes = plainNotes(e.notes);
   if (!notes.empty()) {
     // A preview; the full notes are on the detail page.
     constexpr int kPreviewLines = 4;
     const auto lines = r.wrappedText(SMALL_FONT_ID, notes.c_str(), w, kPreviewLines + 1);
     const int shown = std::min(kPreviewLines, static_cast<int>(lines.size()));
-    y += 8;
+    y += 6;
     if (draw) drawLines(r, SMALL_FONT_ID, x, y, w, notes, kPreviewLines, bottom, true);
     y += shown * smallH;
   }
-  return y;
+
+  // Footer: the icons with their labels left, the calendar and "Details" right.
+  y += 10;
+  if (draw) r.drawLine(x, y, x + w, y, true);
+  y += 8;
+  const char* more = "Details \xE2\x80\xBA";
+  const int moreW = r.getTextWidth(UI_10_FONT_ID, more);
+  const int tagW = e.calendar.empty() ? 0 : r.getTextWidth(SMALL_FONT_ID, e.calendar.c_str(), EpdFontFamily::BOLD) + 14;
+  const int rightW = moreW + (tagW ? tagW + 10 : 0);
+  const int rowH = std::max(icons::kSize, lh);
+  if (draw) {
+    const int mx = x + w - moreW;
+    r.drawText(UI_10_FONT_ID, mx, y + (rowH - lh) / 2, more, true);
+    if (tagW) {
+      const int tx = mx - 10 - tagW;
+      const int ty = y + (rowH - smallH - 4) / 2;
+      r.drawRoundedRect(tx, ty, tagW, smallH + 4, 1, 8, true);
+      r.drawText(SMALL_FONT_ID, tx + 7, ty + 2, e.calendar.c_str(), true, EpdFontFamily::BOLD);
+    }
+  }
+  const int chipsEnd = drawChips(r, chipsFor(e), x, y, w - rightW - 12, draw);
+  return std::max(chipsEnd, y + rowH);
 }
 
 }  // namespace
@@ -970,21 +1025,27 @@ HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const i
   const int w = r.getScreenWidth();
   constexpr int kOuter = 20;
   constexpr int kPad = 16;
+  constexpr int kRadius = 10;
   const int cardW = w - 2 * kOuter;
   const int innerW = cardW - 2 * kPad;
-  const int hintH = r.getLineHeight(SMALL_FONT_ID) + 8;
   const int maxH = bottom - top - 2 * kOuter;
   const int contentH = popupBody(r, e, 0, 0, innerW, maxH, false);
-  const int cardH = std::min(maxH, contentH + 2 * kPad + hintH);
+  const int cardH = std::min(maxH, contentH + 2 * kPad);
   const int cardX = kOuter;
   const int cardY = top + (bottom - top - cardH) / 2;
-  // Shadow, white card, frame.
-  r.fillRect(cardX + 4, cardY + 4, cardW, cardH, true);
-  r.fillRect(cardX, cardY, cardW, cardH, false);
-  r.drawRect(cardX, cardY, cardW, cardH, 2, true);
-  popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - hintH, true);
-  const char* hint = "Tippen für alle Details";
-  r.drawText(SMALL_FONT_ID, cardX + kPad, cardY + cardH - hintH, hint, true);
+  // No frame: the event's own fill with round corners, lifted by a shadow.
+  r.fillRoundedRect(cardX + 4, cardY + 4, cardW, cardH, kRadius, Color::Black);
+  if (e.calendar == kFamilyCalendar && !e.isCancelled) {
+    r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::LightGray);
+  } else {
+    r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::White);
+    if (!e.isCancelled) {
+      fillFaint(r, cardX + kRadius, cardY + 1, cardW - 2 * kRadius, cardH - 2);
+      fillFaint(r, cardX + 1, cardY + kRadius, kRadius - 1, cardH - 2 * kRadius);
+      fillFaint(r, cardX + cardW - kRadius, cardY + kRadius, kRadius - 1, cardH - 2 * kRadius);
+    }
+  }
+  popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, true);
   return HitBox{cardX, cardY, cardW, cardH, &e};
 }
 

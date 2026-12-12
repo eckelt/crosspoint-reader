@@ -162,6 +162,10 @@ static void testOrganizer() {
   CHECK(e.organizerName() == "Alexander Rommel");
   e.organizer = "chefin@example.com";
   CHECK(e.organizerName() == "chefin@example.com");
+  e.organizer = "Olaf.Tietze@lotto24.de";
+  CHECK(e.organizerName() == "Olaf Tietze");
+  e.organizer = "maximilian.keiff.external@lotto24.de";
+  CHECK(e.organizerName() == "Maximilian Keiff External");
   e.organizer = "A, B, C";
   CHECK(e.organizerName() == "A, B, C");
 }
