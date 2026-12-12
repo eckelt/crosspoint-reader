@@ -914,6 +914,10 @@ int drawAttendeeColumns(const GfxRenderer& r, const std::vector<std::string>& at
 }
 
 // Popup card body; draw=false measures. Returns the y below the content.
+struct TextBox {
+  int x, y, w, h;
+};
+
 // The duration: "2 h", "1 h 30 min", "40 min"; empty when unknown.
 std::string durationText(const int minutes) {
   if (minutes <= 0) return std::string();
@@ -932,13 +936,18 @@ std::string durationText(const int minutes) {
 // and date, who and where, a preview of the notes; below a rule the icons with
 // their labels, the calendar and "Details".
 int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const int w, const int bottom,
-              const bool draw) {
+              const bool draw, std::vector<TextBox>* boxes = nullptr) {
+  constexpr bool ink = true;
+  const auto mark = [&](int bx, int by, int bw, int bh) {
+    if (boxes) boxes->push_back({bx, by, bw, bh});
+  };
   const int titleH = r.getLineHeight(UI_12_FONT_ID);
   const int lh = r.getLineHeight(UI_10_FONT_ID);
   const int smallH = r.getLineHeight(SMALL_FONT_ID);
   const int titleLines =
       std::max(1, static_cast<int>(r.wrappedText(UI_12_FONT_ID, e.subject.c_str(), w, 3, EpdFontFamily::BOLD).size()));
-  if (draw) drawLines(r, UI_12_FONT_ID, x, y, w, e.subject, 3, bottom, true, EpdFontFamily::BOLD);
+  if (draw) drawLines(r, UI_12_FONT_ID, x, y, w, e.subject, 3, bottom, ink, EpdFontFamily::BOLD);
+  mark(x, y, titleLines > 1 ? w : r.getTextWidth(UI_12_FONT_ID, e.subject.c_str(), EpdFontFamily::BOLD), titleLines * titleH);
   y += titleLines * titleH + 4;
 
   // When: the time bold, then duration and date.
@@ -957,24 +966,29 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   if (draw) {
     int cx = x;
     if (!bold.empty()) {
-      r.drawText(UI_10_FONT_ID, cx, y, bold.c_str(), true, EpdFontFamily::BOLD);
+      r.drawText(UI_10_FONT_ID, cx, y, bold.c_str(), ink, EpdFontFamily::BOLD);
       cx += r.getTextWidth(UI_10_FONT_ID, bold.c_str(), EpdFontFamily::BOLD);
     }
     const std::string tail = r.truncatedText(UI_10_FONT_ID, rest.c_str(), std::max(0, x + w - cx));
-    r.drawText(UI_10_FONT_ID, cx, y, tail.c_str(), true);
+    r.drawText(UI_10_FONT_ID, cx, y, tail.c_str(), ink);
   }
+  mark(x, y, std::min(w, r.getTextWidth(UI_10_FONT_ID, bold.c_str(), EpdFontFamily::BOLD) + r.getTextWidth(UI_10_FONT_ID, rest.c_str())), lh);
   y += lh + 2;
 
   // Where when it happens on site, then who.
   const std::string place = e.isOnSite() ? e.displayLocation() : std::string();
   if (!place.empty()) {
-    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, true);
-    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size())) * lh;
+    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, ink);
+    const int n = static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size()));
+    mark(x, y, n > 1 ? w : r.getTextWidth(UI_10_FONT_ID, place.c_str()), n * lh);
+    y += n * lh;
   }
   const std::string who = whoLine(e);
   if (!who.empty()) {
-    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, true);
-    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size())) * lh;
+    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, ink);
+    const int n = static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size()));
+    mark(x, y, n > 1 ? w : r.getTextWidth(UI_10_FONT_ID, who.c_str()), n * lh);
+    y += n * lh;
   }
   const std::string notes = plainNotes(e.notes);
   if (!notes.empty()) {
@@ -983,13 +997,14 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
     const auto lines = r.wrappedText(SMALL_FONT_ID, notes.c_str(), w, kPreviewLines + 1);
     const int shown = std::min(kPreviewLines, static_cast<int>(lines.size()));
     y += 6;
-    if (draw) drawLines(r, SMALL_FONT_ID, x, y, w, notes, kPreviewLines, bottom, true);
+    if (draw) drawLines(r, SMALL_FONT_ID, x, y, w, notes, kPreviewLines, bottom, ink);
+    mark(x, y, shown > 1 ? w : r.getTextWidth(SMALL_FONT_ID, notes.c_str()), shown * smallH);
     y += shown * smallH;
   }
 
   // Footer: the icons with their labels left, the calendar and "Details" right.
   y += 10;
-  if (draw) r.drawLine(x, y, x + w, y, true);
+  if (draw) r.drawLine(x, y, x + w, y, ink);
   y += 8;
   const char* more = "Details \xE2\x80\xBA";
   const int moreW = r.getTextWidth(UI_10_FONT_ID, more);
@@ -998,15 +1013,16 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   const int rowH = std::max(icons::kSize, lh);
   if (draw) {
     const int mx = x + w - moreW;
-    r.drawText(UI_10_FONT_ID, mx, y + (rowH - lh) / 2, more, true);
+    r.drawText(UI_10_FONT_ID, mx, y + (rowH - lh) / 2, more, ink);
     if (tagW) {
       const int tx = mx - 10 - tagW;
       const int ty = y + (rowH - smallH - 4) / 2;
-      r.drawRoundedRect(tx, ty, tagW, smallH + 4, 1, 8, true);
-      r.drawText(SMALL_FONT_ID, tx + 7, ty + 2, e.calendar.c_str(), true, EpdFontFamily::BOLD);
+      r.drawRoundedRect(tx, ty, tagW, smallH + 4, 1, 8, ink);
+      r.drawText(SMALL_FONT_ID, tx + 7, ty + 2, e.calendar.c_str(), ink, EpdFontFamily::BOLD);
     }
   }
-  const int chipsEnd = drawChips(r, chipsFor(e), x, y, w - rightW - 12, draw);
+  const int chipsEnd = drawChips(r, chipsFor(e), x, y, w - rightW - 12, draw, ink);
+  mark(x, y, w, std::max(chipsEnd, y + rowH) - y);
   return std::max(chipsEnd, y + rowH);
 }
 
@@ -1029,21 +1045,47 @@ constexpr uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, 
 // A rounded area whose dots run from `edge`/16 at the rim to `inner`/16 a
 // fade's width inside, then stay at `inner`.
 void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int radius,
-              const int edge, const int inner) {
-  constexpr int kFade = 20;
+              const int edge, const int inner, const std::vector<TextBox>& clear) {
+  constexpr int kFade = 20;   // from the rim inwards the dots thin out over this distance
+  constexpr int kClear = 10;  // and around words and paragraphs over this one
+  constexpr int kMax = 16;    // the distance table covers the corner radius and kClear
+  // Integer distances, so no square root per pixel (the C3 has no FPU).
+  static uint8_t dist[kMax][kMax];
+  static bool ready = false;
+  if (!ready) {
+    for (int a = 0; a < kMax; ++a) {
+      for (int b = 0; b < kMax; ++b) dist[a][b] = static_cast<uint8_t>(std::sqrt(static_cast<float>(a * a + b * b)));
+    }
+    ready = true;
+  }
+  const int rad = std::min(radius, kMax - 1);
+  std::vector<const TextBox*> row;
+  row.reserve(clear.size());
   for (int py = y; py < y + h; ++py) {
     const int dy = std::min(py - y, y + h - 1 - py);
+    row.clear();
+    for (const TextBox& b : clear) {
+      if (py > b.y - kClear && py < b.y + b.h + kClear) row.push_back(&b);
+    }
     for (int px = x; px < x + w; ++px) {
       const int dx = std::min(px - x, x + w - 1 - px);
       int d = std::min(dx, dy);
-      if (dx < radius && dy < radius) {
-        const int cx = radius - dx;
-        const int cy = radius - dy;
-        const int out = static_cast<int>(std::sqrt(static_cast<float>(cx * cx + cy * cy)));
-        if (out > radius) continue;  // outside the round corner
-        d = radius - out;
+      if (dx < rad && dy < rad) {
+        const int out = dist[rad - dx][rad - dy];
+        if (out > rad) continue;  // outside the round corner
+        d = rad - out;
       }
-      const int level = d >= kFade ? inner : inner + (edge - inner) * (kFade - d) / kFade;
+      int level = d >= kFade ? inner : inner + (edge - inner) * (kFade - d) / kFade;
+      if (level <= 0) continue;
+      int near = kClear;
+      for (const TextBox* b : row) {
+        const int ox = std::max({b->x - px, 0, px - (b->x + b->w - 1)});
+        if (ox >= kClear) continue;
+        const int oy = std::max({b->y - py, 0, py - (b->y + b->h - 1)});
+        near = std::min(near, static_cast<int>(dist[ox][oy]));
+        if (near == 0) break;
+      }
+      if (near < kClear) level = level * near / kClear;
       if (kBayer[py & 3][px & 3] < level) r.drawPixel(px, py);
     }
   }
@@ -1070,7 +1112,9 @@ HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const i
   r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::White);
   if (!e.isCancelled) {
     const bool family = e.calendar == kFamilyCalendar;
-    fadeFill(r, cardX, cardY, cardW, cardH, kRadius, family ? 8 : 5, 1);
+    std::vector<TextBox> text;
+    popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, false, &text);
+    fadeFill(r, cardX, cardY, cardW, cardH, kRadius, family ? 4 : 8, 1, text);  // Ohana paler, as in the views
   }
   popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, true);
   return HitBox{cardX, cardY, cardW, cardH, &e};
