@@ -427,6 +427,18 @@ void PlanActivity::loop() {
         tapWeek(tx, ty);
         return;
       }
+      // Swipes turn the week like the page buttons (left/up: the next one).
+      if (mappedInput.hasTouch()) {
+        const auto swipe = mappedInput.wasSwipe();
+        if (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Up) {
+          openWeek(deskleaf::plan::addDays(weekMonday, 7), weekDay);
+          return;
+        }
+        if (swipe == MappedInputManager::SwipeDir::Right || swipe == MappedInputManager::SwipeDir::Down) {
+          openWeek(deskleaf::plan::addDays(weekMonday, -7), weekDay);
+          return;
+        }
+      }
       if (mappedInput.wasPressed(B::Confirm)) {
         // Steps through the selected day's entries, then back to the day itself.
         const Week* week = findWeek(weekMonday);

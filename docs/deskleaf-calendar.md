@@ -161,8 +161,8 @@ at once.
   paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
   top. Entries overlapping one of their kind step right with a white outline;
   where own and partner time overlap, partner time takes the right third.
-- In the week, Left/Right move a day (across week ends), Up/Down or the page
-  buttons a week, Confirm steps through the day's entries, a tap selects the
+- In the week, Left/Right move a day (across week ends), Up/Down, the page
+  buttons or a swipe (left/up: next) a week, Confirm steps through the day's entries, a tap selects the
   entry under the finger. A selected entry opens the calendar's own card for
   that event (the same as in the day view); Confirm or a tap on it opens the
   full page in the calendar, and Back from there returns to the week. Back or
