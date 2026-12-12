@@ -143,7 +143,8 @@ runs.
   upright timeline (07:00 at the top, 20:00 at the bottom, a tick at 13:00):
   own busy time black, Ohana's light gray (never blocking), free time white in a
   faint dotted outline, holidays a pale cell. Month names stand upright in a
-  narrow strip before each month's first day. No cursor: only today is framed.
+  narrow strip before each month's first day. No cursor: today is inverted (black cell, white
+  number, the strip unchanged).
 - A tap opens that day's week, Confirm the week last looked at (else this one): a 07–20 h timeline for Mo–Fr plus
   one narrow "Sa/So" column holding both weekend days, 13:00 line denser, the
   "KW 3" upright in the top-left corner and the month bottom right. Entries are frameless areas as in the

@@ -638,7 +638,10 @@ void PlanActivity::renderOverview() {
     if (!cellRect(g, i, x, y, w, h)) continue;
     const Day& d = days[i];
     const bool weekend = d.weekday == 0 || d.weekday == 6;
-    const auto numStyle = today == d.date ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const bool isToday = today == d.date;
+    const auto numStyle = isToday ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    // Today inverted: a black rounded cell with a white number; the strip stays as it is.
+    if (isToday) renderer.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, 4, Color::Black);
 
     // Month name upright in the strip before the month's first shown day.
     if (startsMonth(i)) {
@@ -653,7 +656,7 @@ void PlanActivity::renderOverview() {
     if (weekend) {
       // Narrow: number on top, strip below.
       const int tw = renderer.getTextWidth(SMALL_FONT_ID, num, numStyle);
-      renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, y + 1, num, true, numStyle);
+      renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, y + 1, num, !isToday, numStyle);
       bx = x + 3;
       by = y + smallH + 1;
       bw = w - 6;
@@ -662,7 +665,7 @@ void PlanActivity::renderOverview() {
       bx = x + numW + 2;
       // Right-aligned against the strip, so "4" and "24" sit at the same gap.
       const int tw = renderer.getTextWidth(SMALL_FONT_ID, num, numStyle);
-      renderer.drawText(SMALL_FONT_ID, bx - 5 - tw, y + 2, num, true, numStyle);
+      renderer.drawText(SMALL_FONT_ID, bx - 5 - tw, y + 2, num, !isToday, numStyle);
       by = y + 3;
       bw = w - numW - 5;
       bh = h - 6;
@@ -686,6 +689,7 @@ void PlanActivity::renderOverview() {
     if (d.holiday && !anything) {
       fillArea(renderer, x + 2, y + 2, w - 4, h - 4, true);  // the whole day pale, no strip
     } else if (bw > 3 && bh > 3) {
+      if (isToday) renderer.fillRoundedRect(bx - 1, by - 1, bw + 2, bh + 2, 3, Color::White);
       if (d.allDay) {
         renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::Black);
       } else if (!weekend || anything) {
@@ -698,14 +702,9 @@ void PlanActivity::renderOverview() {
         paintRanges(d.ranges, d.rangeCount, Color::Black);
         if (!weekend) {
           const int noon = by + (NOON - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-          renderer.drawLine(bx - 4, noon, bx - 2, noon, true);
+          renderer.drawLine(bx - 4, noon, bx - 2, noon, !isToday);
         }
       }
-    }
-
-    // No cursor: days are picked by touch; only today is marked.
-    if (today == d.date) {
-      renderer.drawRoundedRect(x + 1, y + 1, w - 2, h - 2, 1, 4, true);
     }
   }
 
