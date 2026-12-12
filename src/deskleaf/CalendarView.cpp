@@ -831,10 +831,10 @@ int drawField(const GfxRenderer& r, const char* label, const std::string& value,
 // A small circled "e": this person has a guest account at the customer. Drawn
 // pixel by pixel so the letter keeps clear of the 1 px ring; a hint, not a highlight.
 int drawGuestMark(const GfxRenderer& r, const int x, const int y, const int lineH) {
-  // 11 px: the ring 2 px from the letter, 1 px below it, so the e sits low.
+  // 11 px: the e centred, 2 px to the ring on every side.
   static constexpr const char* kMark[] = {
       "...#####...", ".##.....##.", ".#.......#.", "#...###...#", "#..#...#..#", "#..#####..#",
-      "#..#......#", "#..#...#..#", ".#..###..#.", ".##.....##.", "...#####...",
+      "#..#......#", "#...####..#", ".#.......#.", ".##.....##.", "...#####...",
   };
   constexpr int kSize = 11;
   const int top = y + (lineH - kSize) / 2 + 1;
