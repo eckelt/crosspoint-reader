@@ -10,7 +10,7 @@
 namespace deskleaf::plan {
 
 constexpr int MAX_DAYS = 100;
-constexpr int REQUEST_DAYS = 92;  // about three months
+constexpr int REQUEST_DAYS = 91;  // 13 whole weeks, Monday to Sunday
 static_assert(REQUEST_DAYS <= MAX_DAYS, "overview request must fit the day buffer");
 constexpr int MAX_RANGES = 8;
 constexpr int MAX_ENTRIES = 24;

@@ -118,7 +118,7 @@ fetch first.
 
 ## Verfügbarkeit (Plan)
 
-The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows about three months of workload from a
+The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows 13 whole weeks (Monday of this week to a Sunday) of workload from a
 booking backend's `/plan` API, and a week as a timeline on demand. It appears
 only when `plan.json` exists in the SD root (where the web file manager can
 put it) or in `/.crosspoint`; the root file wins:
