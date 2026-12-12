@@ -64,7 +64,7 @@ class PlanActivity final : public Activity {
   int dayCount = 0;
   std::string today;
   int firstCell = 0;  // grid cell of days[0]; cell 0 is the Monday on or before it
-  int selected = 0;   // index into days
+  int selected = 0;   // day the Woche button opens: today, or the day last looked at
 
   // Week view. Fetched weeks stay cached (oldest dropped first).
   struct Week {
@@ -83,7 +83,6 @@ class PlanActivity final : public Activity {
   bool fetch(const std::string& path, std::string& body);
   void loadOverview();
   void loadWeek();
-  void moveSelection(int delta);
   const Week* findWeek(const std::string& monday) const;
   const Day* overviewDay(const std::string& date) const;
   void openWeek(const std::string& monday, int day, bool backward);

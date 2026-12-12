@@ -276,13 +276,6 @@ void PlanActivity::onExit() {
 
 // ── Input ──────────────────────────────────────────────────────────────────
 
-void PlanActivity::moveSelection(const int delta) {
-  const int next = std::clamp(selected + delta, 0, dayCount - 1);
-  if (next == selected) return;
-  selected = next;
-  requestUpdate();
-}
-
 // Shows a cached week at once; otherwise fetches it with the week after it,
 // or, when stepping backwards, with the week before it.
 void PlanActivity::openWeek(const std::string& monday, const int day, const bool backward) {
@@ -437,10 +430,6 @@ void PlanActivity::loop() {
         openWeek(deskleaf::plan::mondayOf(d.date), (d.weekday + 6) % 7, false);
         return;
       }
-      if (mappedInput.wasPressed(B::Left)) moveSelection(-1);
-      if (mappedInput.wasPressed(B::Right)) moveSelection(+1);
-      if (mappedInput.wasPressed(B::Up) || mappedInput.wasPressed(B::PageBack)) moveSelection(-7);
-      if (mappedInput.wasPressed(B::Down) || mappedInput.wasPressed(B::PageForward)) moveSelection(+7);
       break;
     }
     case State::WEEK: {
@@ -714,14 +703,13 @@ void PlanActivity::renderOverview() {
       }
     }
 
-    if (i == selected) {
-      renderer.drawRoundedRect(x, y, w, h, 3, 5, true);
-    } else if (today == d.date) {
+    // No cursor: days are picked by touch; only today is marked.
+    if (today == d.date) {
       renderer.drawRoundedRect(x + 1, y + 1, w - 2, h - 2, 1, 4, true);
     }
   }
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "Woche", "<", ">");
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "Woche", "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
