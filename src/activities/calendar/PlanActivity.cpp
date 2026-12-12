@@ -56,12 +56,18 @@ std::string shortDate(const deskleaf::plan::Day& d) {
 
 // ── Config and network ─────────────────────────────────────────────────────
 
-bool PlanActivity::isConfigured() { return Storage.exists(CONFIG_PATH); }
+const char* PlanActivity::configPath() {
+  for (const char* path : {"/plan.json", "/.crosspoint/plan.json"}) {
+    if (Storage.exists(path)) return path;
+  }
+  return nullptr;
+}
 
 bool PlanActivity::loadConfig() {
   configOk = false;
   std::string raw;
-  if (!Storage.readFileToString("PLAN", CONFIG_PATH, MAX_CONFIG_SIZE, raw)) return false;
+  const char* path = configPath();
+  if (!path || !Storage.readFileToString("PLAN", path, MAX_CONFIG_SIZE, raw)) return false;
   JsonDocument doc;
   if (deserializeJson(doc, raw) != DeserializationError::Ok) return false;
   baseUrl = doc["url"] | "";
@@ -167,8 +173,8 @@ void PlanActivity::onEnter() {
   Activity::onEnter();
   if (!loadConfig()) {
     state = State::FAILED;
-    error = Storage.exists(CONFIG_PATH) ? "plan.json ungültig (url, clientId, clientSecret)"
-                                        : "/.crosspoint/plan.json fehlt";
+    const char* path = configPath();
+    error = path ? std::string(path) + " ungültig (url, clientId, clientSecret)" : std::string("plan.json fehlt");
     requestUpdate();
     return;
   }

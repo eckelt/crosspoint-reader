@@ -11,7 +11,8 @@
 // workload at a glance, and one day's entries on demand. Fork-only feature.
 //
 // Deskleaf builds only. The Home tile (after "Heute") appears only when
-// /.crosspoint/plan.json exists:
+// plan.json exists in the SD root or in /.crosspoint (the web file manager
+// hides dot folders, so the root is the easy place):
 //   {"url": "https://<host>", "clientId": "...", "clientSecret": "..."}
 // clientId/clientSecret are a Cloudflare Access service token, sent as
 // CF-Access-Client-Id / CF-Access-Client-Secret headers (starting origin only).
@@ -25,8 +26,9 @@
 //   GET /plan/api/tag?d=YYYY-MM-DD  -> {"d","termine":[{"von","bis","t","o","g","frei"}]}
 class PlanActivity final : public Activity {
  public:
-  static constexpr const char* CONFIG_PATH = "/.crosspoint/plan.json";
-  static bool isConfigured();
+  // The config file in use, or nullptr when there is none.
+  static const char* configPath();
+  static bool isConfigured() { return configPath() != nullptr; }
 
   explicit PlanActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Plan", renderer, mappedInput) {}

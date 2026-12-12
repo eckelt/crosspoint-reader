@@ -30,7 +30,7 @@ class HomeActivity final : public Activity {
 #else
   bool hasCalendarSlot() const { return false; }
 #endif
-  // Plan tile after "Heute", only when /.crosspoint/plan.json exists.
+  // Plan tile after "Heute", when plan.json exists in the SD root or /.crosspoint.
   bool hasPlan = false;
   bool hasPlanSlot() const { return hasCalendarSlot() && hasPlan; }
   bool hasContinueReading = false;

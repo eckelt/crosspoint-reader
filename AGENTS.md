@@ -2,6 +2,39 @@
 
 CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-supported devices. Its mission is a lightweight, high-performance reading experience focused on EPUB rendering. The X3/X4's ESP32-C3 remains the resource baseline: roughly 380 KB usable RAM, no PSRAM, and a single framebuffer sized for the selected panel. Other board profiles have different CPUs, display sizes, input, and memory capabilities; check the selected profile before assuming them.
 
+## Deskleaf fork: read first
+
+This repository (`eckelt/crosspoint-reader`) is the owner's fork. Its firmware,
+"Deskleaf", runs on their Xteink X4 Pro. For this fork, the rules in this section
+take precedence over "Integration work targets `develop`" below.
+
+- **Branch:** the device runs `deskleaf-calendar`. `develop` only mirrors upstream
+  CrossPoint, so a build from it has none of the Deskleaf features. Never build,
+  flash or hand out an image from `develop`. Start feature work on a
+  `deskleaf-<topic>` branch off `deskleaf-calendar`.
+- **Code:** Deskleaf code is gated by `DESKLEAF_CALENDAR`, which is set for the
+  `x4pro` envs in `platformio.ini`. It lives in `src/deskleaf/`,
+  `src/activities/calendar/` and `lib/DeskleafCalendar/`, and is documented in
+  `docs/deskleaf-calendar.md`. Home tiles are in `src/activities/home/HomeActivity.*`.
+- **Updates go over the air, not over USB.** With `DESKLEAF_CALENDAR`,
+  `src/network/OtaUpdater.cpp` reads this fork's
+  `releases/latest`. `.github/workflows/deskleaf-x4pro.yml` runs on every push to
+  `deskleaf-*`. It runs the host tests (`test/deskleaf_calendar/run.sh`) and
+  `pio run -e x4pro`, and keeps `firmware.bin` as an artifact. Only a push to
+  `deskleaf-calendar` also publishes a release: `<major.minor>.<run number>`
+  with the asset `crosspoint-<version>-x4pro.bin`. The reader then offers that
+  release as its Wi-Fi update. So **merging into `deskleaf-calendar` ships to the
+  device** and needs the human's explicit go-ahead. Leave the `version` in
+  `platformio.ini` alone; CI sets it.
+- **Other routes:** a CI artifact or local build can also go on the device through
+  Settings, firmware update from the SD card (`.bin`), or the web flasher's
+  "Custom .bin".
+- **Tests:** keep Deskleaf parsers Arduino-free in `lib/DeskleafCalendar`, with
+  `CHECK`-style tests listed in `test/deskleaf_calendar/run.sh`. The fork CI does
+  not run the CMake/gtest tree under `test/`.
+- **Config on the SD card:** the web file manager hides dot folders, so Deskleaf
+  config files may also sit in the SD root (`deskleaf-feed.txt`, `plan.json`).
+
 ## FreeInk SDK
 
 The [FreeInk SDK](freeink-sdk/) supplies the board profiles, hardware drivers,

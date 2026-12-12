@@ -120,7 +120,8 @@ fetch first.
 
 The **Plan** tile (after Heute) shows about three months of workload from a
 booking backend's `/plan` API, and one day's entries on demand. It appears
-only when `/.crosspoint/plan.json` exists:
+only when `plan.json` exists in the SD root (where the web file manager can
+put it) or in `/.crosspoint`; the root file wins:
 
 ```json
 {"url": "https://<host>", "clientId": "...", "clientSecret": "..."}
@@ -130,7 +131,9 @@ only when `/.crosspoint/plan.json` exists:
 `CF-Access-Client-Id`/`CF-Access-Client-Secret` to that host only. The token
 sits in plain text on the card, and the TLS certificate is not checked (as for
 the other network features), so use an `https://` url and a token that only
-opens the `/plan` application.
+opens the `/plan` application. Like `deskleaf-feed.txt`, a `plan.json` in the
+root can be listed and downloaded by anyone on the network while File Transfer
+runs.
 
 - Overview: one row per week, weekends half as wide; each day shows a bar for
   07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
