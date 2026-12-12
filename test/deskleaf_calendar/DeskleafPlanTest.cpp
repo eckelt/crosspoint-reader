@@ -86,6 +86,12 @@ void symbols() {
 }
 
 void dates() {
+  CHECK(isoWeek("2026-12-14") == 51);
+  CHECK(isoWeek("2027-01-03") == 53);  // Sunday of 2026's week 53
+  CHECK(isoWeek("2027-01-04") == 1);
+  CHECK(isoWeek("2027-01-18") == 3);
+  CHECK(isoWeek("2024-12-30") == 1);  // belongs to 2025
+  CHECK(isoWeek("nope") == 0);
   CHECK(addDays("2026-12-31", 1) == "2027-01-01");
   CHECK(addDays("2027-03-01", -1) == "2027-02-28");
   CHECK(addDays("2028-03-01", -1) == "2028-02-29");

@@ -143,7 +143,7 @@ runs.
   Left/Right move a day, Up/Down or the page buttons a week.
 - Confirm or a tap opens that day's week: a 07–20 h timeline for Mo–Fr plus
   one narrow "Sa/So" column holding both weekend days, 13:00 line denser, the
-  month upright above the hours. Entries are frameless areas as in the
+  a small "Januar 2027 · KW 3" line on top. Entries are frameless areas as in the
   calendar: own ones light grey with bold title and time, partner ones (`k`)
   paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
   top. Entries overlapping one of their kind step right with a white outline;

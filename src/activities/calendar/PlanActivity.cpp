@@ -58,13 +58,21 @@ std::string shortDate(const char* date, const int weekday) {
   return buf;
 }
 
-// "Dez", or "Dez/Jan" for a week across two months.
-std::string weekMonth(const std::string& monday) {
+const char* const MONTHS_LONG[] = {"Januar", "Februar", "März",      "April",   "Mai",      "Juni",
+                                   "Juli",   "August",  "September", "Oktober", "November", "Dezember"};
+
+// "Januar 2027 · KW 3", or "Dezember – Januar · KW 53" across two months.
+std::string weekCaption(const std::string& monday) {
+  const std::string sunday = deskleaf::plan::addDays(monday, 6);
   const int m0 = monthOf(monday.c_str());
-  const int m1 = monthOf(deskleaf::plan::addDays(monday, 6).c_str());
-  std::string out = MONTHS[m0 - 1];
-  if (m1 != m0) out = out + "/" + MONTHS[m1 - 1];
-  return out;
+  const int m1 = monthOf(sunday.c_str());
+  std::string out = MONTHS_LONG[m0 - 1];
+  if (m1 != m0) {
+    out = out + " – " + MONTHS_LONG[m1 - 1];
+  } else {
+    out += " " + monday.substr(0, 4);
+  }
+  return out + " · KW " + std::to_string(deskleaf::plan::isoWeek(monday));
 }
 
 // Frameless areas: own time light gray, partner time paler (faint dots),
@@ -563,7 +571,7 @@ PlanActivity::WeekLayout PlanActivity::weekLayout(const Week& week) const {
   // Five weekday columns, weekend columns half as wide (as in the overview).
   l.weekdayW = w * 2 / 11;
   l.weekendW = l.weekdayW / 2;
-  l.headY = metrics.topPadding + 2;  // no header
+  l.headY = metrics.topPadding + smallH + 2;  // below the caption line
   l.headH = lineH + 8;
   l.allDayY = l.headY + l.headH;
   bool anyAllDay = false;
@@ -699,15 +707,11 @@ void PlanActivity::renderWeek() {
                             ? &week->days[weekDay][weekEntry]
                             : nullptr;
 
-  // No header: the month stands upright in the corner above the hours.
+  // No header, just a small reminder line: month, year and calendar week.
   {
-    std::string month = weekMonth(weekMonday);
-    const int room = l.gridY - smallH / 2 - 2 - l.headY;
-    if (renderer.getTextWidth(SMALL_FONT_ID, month.c_str()) > room) {
-      month = MONTHS[monthOf(deskleaf::plan::addDays(weekMonday, 6).c_str()) - 1];
-    }
-    const int tw = renderer.getTextWidth(SMALL_FONT_ID, month.c_str());
-    renderer.drawTextRotated90CW(SMALL_FONT_ID, l.x, l.headY + (room + tw) / 2, month.c_str());
+    const auto& m = UITheme::getInstance().getMetrics();
+    const std::string caption = weekCaption(weekMonday);
+    renderer.drawText(SMALL_FONT_ID, l.x + l.gutter + 2, m.topPadding, caption.c_str());
   }
 
   // Hour lines and labels, 13:00 darker (half-day split).

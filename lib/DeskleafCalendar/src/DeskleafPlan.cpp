@@ -115,6 +115,14 @@ int weekdayOf(const std::string& date) {
 
 std::string mondayOf(const std::string& date) { return addDays(date, -((weekdayOf(date) + 6) % 7)); }
 
+int isoWeek(const std::string& date) {
+  if (!validDate(date.c_str())) return 0;
+  // ISO 8601: the week belongs to the year of its Thursday.
+  const std::string thursday = addDays(mondayOf(date), 3);
+  const int year = std::atoi(thursday.substr(0, 4).c_str());
+  return static_cast<int>((toDays(thursday) - daysFromCivil(year, 1, 1)) / 7 + 1);
+}
+
 std::vector<Block> blocks(const std::vector<Entry>& entries) {
   std::vector<int> order;
   for (int i = 0; i < static_cast<int>(entries.size()); ++i) {

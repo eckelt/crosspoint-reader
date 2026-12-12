@@ -58,6 +58,7 @@ bool validDate(const char* date);
 std::string addDays(const std::string& date, int days);
 int weekdayOf(const std::string& date);  // 0 = Sunday
 std::string mondayOf(const std::string& date);
+int isoWeek(const std::string& date);  // ISO 8601 calendar week, 0 for an invalid date
 
 // Overlapping timed entries of one kind (own or partner) merged into one block,
 // as the week view draws them. `items` index into the day's entries, by start.
