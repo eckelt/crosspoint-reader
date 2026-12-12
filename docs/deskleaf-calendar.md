@@ -136,14 +136,17 @@ root can be listed and downloaded by anyone on the network while File Transfer
 runs.
 
 - No header in either view; the grids start at the top of the screen.
-- Overview: one row per week, weekends half as wide; each day is a small
+- Overview: from the Monday of the current week (the API's default without
+  `von`); own work black, partner time (family, Kita; `o`/`go`) light gray and
+  never blocking, free time white in a faint dotted outline. Switching
+  between overview and week does a half refresh against ghosting. One row per week, weekends half as wide; each day is a small
   upright timeline (07:00 at the top, 20:00 at the bottom, a tick at 13:00):
   busy time light gray on a pale strip, all-day dark, holidays a pale cell.
   Month names stand upright in a narrow strip before each month's first day.
   Left/Right move a day, Up/Down or the page buttons a week.
 - Confirm or a tap opens that day's week: a 07–20 h timeline for Mo–Fr plus
   one narrow "Sa/So" column holding both weekend days, 13:00 line denser, the
-  a small "Januar 2027 · KW 3" line on top. Entries are frameless areas as in the
+  "KW 3" upright in the top-left corner and the month bottom right. Entries are frameless areas as in the
   calendar: own ones light grey with bold title and time, partner ones (`k`)
   paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
   top. Entries overlapping one of their kind step right with a white outline;

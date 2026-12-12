@@ -166,13 +166,19 @@ int parseOverview(const std::string& json, Day* out, const int maxDays, std::str
     day.weekday = static_cast<uint8_t>((t["w"] | 0) % 7);
     day.holiday = strlen(t["f"] | "") > 0;
     day.allDay = (t["g"] | 0) != 0;
-    for (JsonArrayConst r : t["b"].as<JsonArrayConst>()) {
-      if (day.rangeCount >= MAX_RANGES) break;
-      const int a = std::clamp(static_cast<int>(r[0] | 0), 0, 1440);
-      const int b = std::clamp(static_cast<int>(r[1] | 0), 0, 1440);
-      if (b <= a) continue;
-      day.ranges[day.rangeCount++] = {static_cast<uint16_t>(a), static_cast<uint16_t>(b)};
-    }
+    day.otherAllDay = (t["go"] | 0) != 0;
+    const auto readRanges = [](JsonArrayConst list, std::array<std::array<uint16_t, 2>, MAX_RANGES>& ranges,
+                               uint8_t& count) {
+      for (JsonArrayConst r : list) {
+        if (count >= MAX_RANGES) break;
+        const int a = std::clamp(static_cast<int>(r[0] | 0), 0, 1440);
+        const int b = std::clamp(static_cast<int>(r[1] | 0), 0, 1440);
+        if (b <= a) continue;
+        ranges[count++] = {static_cast<uint16_t>(a), static_cast<uint16_t>(b)};
+      }
+    };
+    readRanges(t["b"].as<JsonArrayConst>(), day.ranges, day.rangeCount);
+    readRanges(t["o"].as<JsonArrayConst>(), day.otherRanges, day.otherRangeCount);
     ++n;
   }
   return n;

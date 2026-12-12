@@ -22,6 +22,10 @@ struct Day {
   bool allDay = false;
   uint8_t rangeCount = 0;
   std::array<std::array<uint16_t, 2>, MAX_RANGES> ranges{};  // minutes since local midnight
+  // The partner calendar (family, Kita): shown, but it does not block.
+  bool otherAllDay = false;
+  uint8_t otherRangeCount = 0;
+  std::array<std::array<uint16_t, 2>, MAX_RANGES> otherRanges{};
 };
 
 struct Entry {

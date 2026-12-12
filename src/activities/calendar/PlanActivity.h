@@ -49,6 +49,7 @@ class PlanActivity final : public Activity {
   enum class Pending { NONE, OVERVIEW, WEEK };
 
   State state = State::LOADING;
+  State shownState = State::LOADING;  // what is on the panel, for the refresh mode
   Pending pending = Pending::NONE;
   Pending lastJob = Pending::NONE;  // for "Nochmal"
   std::string error;

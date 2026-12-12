@@ -23,7 +23,7 @@ int failures = 0;
 void overview() {
   const std::string json = R"({"von":"2026-12-16","heute":"2026-12-16","tage":[)"
                            R"({"d":"2026-12-16","w":3,"f":"","g":0,"b":[[540,780],[840,900]]},)"
-                           R"({"d":"2026-12-17","w":4,"f":"","g":1,"b":[]},)"
+                           R"({"d":"2026-12-17","w":4,"f":"","g":1,"b":[],"go":1,"o":[[840,960]]},)"
                            R"({"d":"2026-12-25","w":5,"f":"1. Weihnachtstag","g":0,"b":[[100,50]]}]})";
   std::array<Day, 4> days{};
   std::string today;
@@ -35,6 +35,8 @@ void overview() {
   CHECK(days[0].ranges[0][0] == 540);
   CHECK(days[0].ranges[1][1] == 900);
   CHECK(days[1].allDay);
+  CHECK(days[1].otherAllDay && days[1].otherRangeCount == 1 && days[1].otherRanges[0][1] == 960);
+  CHECK(!days[0].otherAllDay && days[0].otherRangeCount == 0);
   CHECK(days[2].holiday);
   CHECK(days[2].rangeCount == 0);  // an empty range is dropped
 }

@@ -61,18 +61,13 @@ std::string shortDate(const char* date, const int weekday) {
 const char* const MONTHS_LONG[] = {"Januar", "Februar", "März",      "April",   "Mai",      "Juni",
                                    "Juli",   "August",  "September", "Oktober", "November", "Dezember"};
 
-// "Januar 2027 · KW 3", or "Dezember – Januar · KW 53" across two months.
-std::string weekCaption(const std::string& monday) {
-  const std::string sunday = deskleaf::plan::addDays(monday, 6);
+// "Januar", or "Dezember – Januar" for a week across two months.
+std::string weekMonths(const std::string& monday) {
   const int m0 = monthOf(monday.c_str());
-  const int m1 = monthOf(sunday.c_str());
+  const int m1 = monthOf(deskleaf::plan::addDays(monday, 6).c_str());
   std::string out = MONTHS_LONG[m0 - 1];
-  if (m1 != m0) {
-    out = out + " – " + MONTHS_LONG[m1 - 1];
-  } else {
-    out += " " + monday.substr(0, 4);
-  }
-  return out + " · KW " + std::to_string(deskleaf::plan::isoWeek(monday));
+  if (m1 != m0) out = out + " – " + MONTHS_LONG[m1 - 1];
+  return out;
 }
 
 // Frameless areas: own time light gray, partner time paler (faint dots),
@@ -92,6 +87,18 @@ void fillArea(const GfxRenderer& r, const int x, const int y, const int w, const
 // vanishes on every other line, so the dots are placed by hand.
 void dottedRule(const GfxRenderer& r, const int x0, const int x1, const int y, const bool strong) {
   for (int x = x0; x < x1; x += strong ? 2 : 4) r.drawPixel(x, y);
+}
+
+// Sparse dots around a free day's strip: it marks 07-20 h without weight.
+void dottedOutline(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
+  for (int i = 2; i < w - 2; i += 3) {
+    r.drawPixel(x + i, y);
+    r.drawPixel(x + i, y + h - 1);
+  }
+  for (int i = 2; i < h - 2; i += 3) {
+    r.drawPixel(x, y + i);
+    r.drawPixel(x + w - 1, y + i);
+  }
 }
 
 std::string entryTitle(const deskleaf::plan::Entry& e) {
@@ -366,7 +373,13 @@ void PlanActivity::tapWeek(const int px, const int py) {
         const int from = std::clamp<int>(e.from, BAR_FROM, BAR_TO - 15);
         const int to = std::max(std::min<int>(e.to, BAR_TO), from + 15);
         if (minute < from || minute >= to) continue;
-        if (hit < 0 || (week->days[day][hit].other && !e.other)) {
+        // The entry drawn on top wins: own before partner, then the later
+        // start (later entries of a cluster sit on top), then the shorter one.
+        const Entry* best = hit >= 0 ? &week->days[day][hit] : nullptr;
+        const bool better =
+            !best || (best->other && !e.other) ||
+            (best->other == e.other && (e.from > best->from || (e.from == best->from && e.to < best->to)));
+        if (better) {
           day = d;
           hit = i;
         }
@@ -571,7 +584,7 @@ PlanActivity::WeekLayout PlanActivity::weekLayout(const Week& week) const {
   // Five weekday columns, weekend columns half as wide (as in the overview).
   l.weekdayW = w * 2 / 11;
   l.weekendW = l.weekdayW / 2;
-  l.headY = metrics.topPadding + smallH + 2;  // below the caption line
+  l.headY = metrics.topPadding + 2;  // no header
   l.headH = lineH + 8;
   l.allDayY = l.headY + l.headH;
   bool anyAllDay = false;
@@ -617,7 +630,11 @@ void PlanActivity::render(RenderLock&&) {
       renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_LOADING));
     }
   }
-  renderer.displayBuffer();
+  // Switching between overview and week leaves ghosts with a fast refresh.
+  const bool switched = state != shownState && (state == State::OVERVIEW || state == State::WEEK) &&
+                        (shownState == State::OVERVIEW || shownState == State::WEEK);
+  shownState = state;
+  renderer.displayBuffer(switched ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 }
 
 void PlanActivity::renderOverview() {
@@ -660,21 +677,34 @@ void PlanActivity::renderOverview() {
       bh = h - 6;
     }
 
-    if (d.holiday) {
+    // Free and busy at a glance: free time white inside a faint dotted
+    // outline, partner time (family, Kita) light gray, own work black.
+    // Partner time never blocks the day.
+    const auto paintRanges = [&](const std::array<std::array<uint16_t, 2>, deskleaf::plan::MAX_RANGES>& ranges,
+                                 const int count, const Color color) {
+      for (int r = 0; r < count; ++r) {
+        const int a = std::clamp<int>(ranges[r][0], BAR_FROM, BAR_TO);
+        const int b = std::clamp<int>(ranges[r][1], BAR_FROM, BAR_TO);
+        if (b <= a) continue;
+        const int y0 = by + (a - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
+        const int y1 = by + (b - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
+        renderer.fillRoundedRect(bx, y0, bw, std::max(2, y1 - y0), std::min(3, std::max(1, (y1 - y0) / 2)), color);
+      }
+    };
+    const bool anything = d.allDay || d.otherAllDay || d.rangeCount > 0 || d.otherRangeCount > 0;
+    if (d.holiday && !anything) {
       fillArea(renderer, x + 2, y + 2, w - 4, h - 4, true);  // the whole day pale, no strip
     } else if (bw > 3 && bh > 3) {
       if (d.allDay) {
-        renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::DarkGray);
-      } else if (!weekend || d.rangeCount > 0) {
-        fillArea(renderer, bx, by, bw, bh, true);
-        for (int r = 0; r < d.rangeCount; ++r) {
-          const int a = std::clamp<int>(d.ranges[r][0], BAR_FROM, BAR_TO);
-          const int b = std::clamp<int>(d.ranges[r][1], BAR_FROM, BAR_TO);
-          if (b <= a) continue;
-          const int y0 = by + (a - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-          const int y1 = by + (b - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-          fillArea(renderer, bx, y0, bw, std::max(2, y1 - y0), false);
+        renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::Black);
+      } else if (!weekend || anything) {
+        if (d.otherAllDay) {
+          renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::LightGray);
+        } else {
+          dottedOutline(renderer, bx, by, bw, bh);
         }
+        paintRanges(d.otherRanges, d.otherRangeCount, Color::LightGray);
+        paintRanges(d.ranges, d.rangeCount, Color::Black);
         if (!weekend) {
           const int noon = by + (NOON - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
           renderer.drawLine(bx - 4, noon, bx - 2, noon, true);
@@ -707,11 +737,17 @@ void PlanActivity::renderWeek() {
                             ? &week->days[weekDay][weekEntry]
                             : nullptr;
 
-  // No header, just a small reminder line: month, year and calendar week.
+  // No header. Reminders sit in unused corners: the calendar week upright
+  // above the hours, the month bottom right (Sa/So evenings are mostly empty).
   {
-    const auto& m = UITheme::getInstance().getMetrics();
-    const std::string caption = weekCaption(weekMonday);
-    renderer.drawText(SMALL_FONT_ID, l.x + l.gutter + 2, m.topPadding, caption.c_str());
+    std::string kw = "KW " + std::to_string(deskleaf::plan::isoWeek(weekMonday));
+    const int room = l.gridY - smallH / 2 - 2 - l.headY;
+    if (renderer.getTextWidth(SMALL_FONT_ID, kw.c_str()) > room) kw.erase(2, 1);  // "KW53"
+    const int tw = renderer.getTextWidth(SMALL_FONT_ID, kw.c_str());
+    renderer.drawTextRotated90CW(SMALL_FONT_ID, l.x, l.headY + (room + tw) / 2, kw.c_str());
+    const std::string months = weekMonths(weekMonday);
+    const int mw = renderer.getTextWidth(SMALL_FONT_ID, months.c_str());
+    renderer.drawText(SMALL_FONT_ID, right - mw - 2, gridBottom - smallH - 2, months.c_str());
   }
 
   // Hour lines and labels, 13:00 darker (half-day split).
