@@ -11,6 +11,8 @@
 
 #include "I18n.h"
 #include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
+#include "activities/calendar/CalendarActivity.h"
 #include "components/UITheme.h"
 #include "deskleaf/CalendarView.h"
 #include "deskleaf/DeskleafCalendarService.h"
@@ -96,6 +98,13 @@ std::string entryTitle(const deskleaf::plan::Entry& e) {
 
 // ── Data: the stored calendar weeks ────────────────────────────────────────
 
+std::string PlanActivity::startDate;
+
+void PlanActivity::openDay(const std::string& date) {
+  CalendarActivity::openDayOf(date);
+  activityManager.goToCalendar();
+}
+
 // The quarter from this week's Monday, one stored week at a time (a week's
 // events with notes can be large; only the busy ranges stay).
 void PlanActivity::loadOverview() {
@@ -180,6 +189,19 @@ void PlanActivity::onEnter() {
   loadOverview();
   deskleaf::CalendarState calendarState;
   deskleaf::CALENDAR.loadState(calendarState);
+  // Handed over from the day view: straight into that week.
+  if (!startDate.empty() && state == State::OVERVIEW && deskleaf::plan::validDate(startDate.c_str())) {
+    for (int i = 0; i < dayCount; ++i) {
+      if (startDate == days[i].date) selected = i;
+    }
+    weekMonday = deskleaf::plan::mondayOf(startDate);
+    weekDay = (deskleaf::plan::weekdayOf(startDate) + 6) % 7;
+    weekEntry = -1;
+    loadWeek(weekMonday);
+    state = State::WEEK;
+    shownState = State::WEEK;  // the first frame needs no half refresh for the switch
+  }
+  startDate.clear();
   const int64_t now = static_cast<int64_t>(time(nullptr));
   syncWanted =
       state == State::FAILED || calendarState.lastSyncEpoch == 0 || now - calendarState.lastSyncEpoch > AUTO_SYNC_AGE_S;
@@ -249,6 +271,10 @@ void PlanActivity::tapWeek(const int px, const int py) {
   if (col < 0 || py < l.headY || py >= l.detailY) return;
   // The weekend column keeps the weekend day already selected, else Saturday.
   int day = col < 5 ? col : (weekDay >= 5 ? weekDay : 5);
+  if (py < l.headY + l.headH) {  // the day's head: that day in the calendar
+    openDay(deskleaf::plan::addDays(weekMonday, day));
+    return;
+  }
   int hit = -1;
   const int lastDay = col < 5 ? col : 6;
   if (py >= l.allDayY && py < l.allDayY + l.allDayH) {

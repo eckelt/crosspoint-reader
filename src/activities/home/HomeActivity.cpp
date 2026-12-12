@@ -346,7 +346,7 @@ void HomeActivity::onEnter() {
   // from inside the Plugins screen (or users can sideload plugins manually).
   hasPlugins = SETTINGS.pluginsEnabled != 0;
 #if DESKLEAF_CALENDAR
-  hasPlan = true;  // works from the stored calendar weeks
+  hasPlan = false;  // Verfügbarkeit is the calendar's week and quarter now
 #endif
 
   const auto& metrics = UITheme::getInstance().getMetrics();

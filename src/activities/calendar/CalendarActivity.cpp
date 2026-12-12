@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "activities/ActivityManager.h"
+#include "activities/calendar/PlanActivity.h"
 #include "components/UITheme.h"
 #include "deskleaf/CalendarView.h"
 #include "deskleaf/DeskleafAutoUpdate.h"
@@ -28,11 +30,17 @@ constexpr int64_t kAutoSyncAgeSeconds = 60 * 60;
 constexpr unsigned long kSyncLongPressMs = 800;
 }  // namespace
 
+std::string CalendarActivity::startDate;
+
 void CalendarActivity::onEnter() {
   Activity::onEnter();
   deskleaf::CALENDAR.loadState(state);
   clockValid = deskleaf::localToday(today);
   cursor = today;
+  // Handed over from the availability week: that day.
+  deskleaf::Date start{};
+  if (!startDate.empty() && deskleaf::parseIsoDate(startDate, start)) cursor = start;
+  startDate.clear();
   ensureLoaded(true);
   const int64_t now = static_cast<int64_t>(time(nullptr));
   syncPending = !clockValid || state.lastSyncEpoch == 0 || now - state.lastSyncEpoch > kAutoSyncAgeSeconds;
@@ -216,10 +224,10 @@ void CalendarActivity::step(const int direction) {
   show();
 }
 
+// The week and the quarter are the availability views: the cursor's week opens there.
 void CalendarActivity::cycleView() {
-  view = view == View::Day ? View::Week : view == View::Week ? View::Month : View::Day;
-  detailIndex = -1;
-  show();
+  PlanActivity::openWeekOf(deskleaf::isoString(cursor));
+  activityManager.goToPlan();
 }
 
 int CalendarActivity::contentTop() const { return headerHeight; }
@@ -537,7 +545,7 @@ void CalendarActivity::render(RenderLock&&) {
     view_ns::drawMonth(renderer, events, cursor.year, cursor.month, today, headerHeight, bottom);
   }
 
-  const char* nextView = view == View::Day ? "Woche" : view == View::Week ? "Monat" : "Tag";
+  const char* nextView = "Woche";
   const auto labels = view == View::Detail || view == View::Note ? mappedInput.mapLabels(tr(STR_BACK), "", "<", ">")
                       : view == View::Popup ? mappedInput.mapLabels(tr(STR_BACK), "Details", "", "")
                                             : mappedInput.mapLabels(tr(STR_BACK), nextView, "<", ">");

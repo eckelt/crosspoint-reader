@@ -18,6 +18,10 @@
 // the sync brought.
 class PlanActivity final : public Activity {
  public:
+  // The calendar's day view hands over here: the next PlanActivity opens the
+  // week of that date ("YYYY-MM-DD") instead of the quarter.
+  static void openWeekOf(const std::string& date) { startDate = date; }
+
   explicit PlanActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Plan", renderer, mappedInput) {}
 
@@ -33,6 +37,8 @@ class PlanActivity final : public Activity {
 
  private:
   enum class State { LOADING, OVERVIEW, WEEK, FAILED };
+  static std::string startDate;
+  void openDay(const std::string& date);  // the calendar's day view for that date
 
   State state = State::LOADING;
   State shownState = State::LOADING;  // what is on the panel, for the refresh mode

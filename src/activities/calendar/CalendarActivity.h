@@ -6,6 +6,7 @@
 // runs on a worker task, so the stored calendar stays usable meanwhile.
 #include <DeskleafCalendar.h>
 
+#include <string>
 #include <vector>
 
 #include "activities/Activity.h"
@@ -14,6 +15,10 @@
 
 class CalendarActivity final : public Activity {
  public:
+  // The availability week hands over here: the next CalendarActivity opens
+  // that date ("YYYY-MM-DD") instead of today.
+  static void openDayOf(const std::string& date) { startDate = date; }
+
   CalendarActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Calendar", renderer, mappedInput) {}
   void onEnter() override;
@@ -26,6 +31,7 @@ class CalendarActivity final : public Activity {
 
  private:
   enum class View : uint8_t { Day, Week, Month, Popup, Detail, Note };
+  static std::string startDate;
 
   void step(int direction);
   void cycleView();

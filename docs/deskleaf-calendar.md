@@ -13,11 +13,12 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   wake syncs over BLE and redraws only when today's view changed, then sleeps
   again without starting the UI or the frontlight. Any button press during a
   timer wake cancels it and boots normally.
-- **Home → Calendar**: day, week and month views. Left/Right or swipes page,
-  Confirm switches the view. A header tap does too when today's day, week
-  or month is shown, otherwise it returns to today in that view. A long
-  press on Confirm or a long touch syncs, a tap on a day in week/month opens
-  it. A tap on an event
+- **Home → Calendar**: three zoom levels in one app: the day (this view),
+  the week and the quarter (the Verfügbarkeit views below). Left/Right or
+  swipes page days, Confirm ("Woche") opens the cursor's week; so does a
+  header tap when today is shown, otherwise it returns to today. In the week a
+  tap on a day's head opens that day here, Back zooms out to the quarter and
+  from there home. A long press on Confirm or a long touch syncs. A tap on an event
   in the day view opens a popup card over the faded day (when, calendar,
   title, icon chips, place, organizer, notes preview; as tall as its
   content). A tap on the card or Confirm opens the detail page with its own
@@ -130,7 +131,8 @@ fetch first.
 
 ## Verfügbarkeit (Plan)
 
-The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows 13
+The **Verfügbarkeit** views (internally PlanActivity; no home tile of their
+own any more, they are the calendar's week and quarter) show 13
 whole weeks (Monday of this week to a Sunday) of workload, and a week as a
 timeline on demand. It works from the calendar weeks stored on the card (see
 above), so it needs no network and no config of its own: own time comes from
