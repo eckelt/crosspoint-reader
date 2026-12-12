@@ -6,6 +6,7 @@
 #include <GfxRenderer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -1020,6 +1021,36 @@ void fadeScreen(const GfxRenderer& r) {
   }
 }
 
+namespace {
+
+// Ordered 4x4 dither: a pixel is black when its threshold is below the level (0..16).
+constexpr uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+
+// A rounded area whose dots run from `edge`/16 at the rim to `inner`/16 a
+// fade's width inside, then stay at `inner`.
+void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int radius,
+              const int edge, const int inner) {
+  constexpr int kFade = 20;
+  for (int py = y; py < y + h; ++py) {
+    const int dy = std::min(py - y, y + h - 1 - py);
+    for (int px = x; px < x + w; ++px) {
+      const int dx = std::min(px - x, x + w - 1 - px);
+      int d = std::min(dx, dy);
+      if (dx < radius && dy < radius) {
+        const int cx = radius - dx;
+        const int cy = radius - dy;
+        const int out = static_cast<int>(std::sqrt(static_cast<float>(cx * cx + cy * cy)));
+        if (out > radius) continue;  // outside the round corner
+        d = radius - out;
+      }
+      const int level = d >= kFade ? inner : inner + (edge - inner) * (kFade - d) / kFade;
+      if (kBayer[py & 3][px & 3] < level) r.drawPixel(px, py);
+    }
+  }
+}
+
+}  // namespace
+
 HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const int bottom) {
   fadeScreen(r);
   const int w = r.getScreenWidth();
@@ -1033,17 +1064,13 @@ HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const i
   const int cardH = std::min(maxH, contentH + 2 * kPad);
   const int cardX = kOuter;
   const int cardY = top + (bottom - top - cardH) / 2;
-  // No frame: the event's own fill with round corners, lifted by a shadow.
+  // No frame: round corners lifted by a shadow. The edge carries the
+  // calendar's shade and fades to a pale gray under the text.
   r.fillRoundedRect(cardX + 4, cardY + 4, cardW, cardH, kRadius, Color::Black);
-  if (e.calendar == kFamilyCalendar && !e.isCancelled) {
-    r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::LightGray);
-  } else {
-    r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::White);
-    if (!e.isCancelled) {
-      fillFaint(r, cardX + kRadius, cardY + 1, cardW - 2 * kRadius, cardH - 2);
-      fillFaint(r, cardX + 1, cardY + kRadius, kRadius - 1, cardH - 2 * kRadius);
-      fillFaint(r, cardX + cardW - kRadius, cardY + kRadius, kRadius - 1, cardH - 2 * kRadius);
-    }
+  r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::White);
+  if (!e.isCancelled) {
+    const bool family = e.calendar == kFamilyCalendar;
+    fadeFill(r, cardX, cardY, cardW, cardH, kRadius, family ? 8 : 5, 1);
   }
   popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, true);
   return HitBox{cardX, cardY, cardW, cardH, &e};
