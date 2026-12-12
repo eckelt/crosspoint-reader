@@ -100,10 +100,12 @@ class PlanActivity final : public Activity {
   Grid gridLayout() const;
   bool cellRect(const Grid& g, int dayIndex, int& x, int& y, int& w, int& h) const;
   int dayAt(const Grid& g, int px, int py) const;
+  bool startsMonth(int dayIndex) const;  // first day of a month, or the first shown day
 
   struct WeekLayout {
     int x, gutter, weekdayW, weekendW;
-    int headY, headH, allDayY, allDayH, gridY, gridH, detailY;
+    int headY, headH, allDayY, allDayH, gridY, gridH;
+    int detailY;  // lower edge of the grid
     // Columns 0-4 are Mo-Fr, column 5 holds Sa and So together, half as wide.
     static constexpr int COLUMNS = 6;
     static int colOf(int day) { return day < 5 ? day : 5; }

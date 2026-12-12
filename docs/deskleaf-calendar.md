@@ -135,19 +135,23 @@ opens the `/plan` application. Like `deskleaf-feed.txt`, a `plan.json` in the
 root can be listed and downloaded by anyone on the network while File Transfer
 runs.
 
-- Overview: one row per week, weekends half as wide; each day shows a bar for
-  07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
+- No header in either view; the grids start at the top of the screen.
+- Overview: one row per week, weekends half as wide; each day is a small
+  upright timeline (07:00 at the top, 20:00 at the bottom, a tick at 13:00):
+  busy time light gray on a pale strip, all-day dark, holidays a pale cell.
+  Month names stand upright in a narrow strip before each month's first day.
   Left/Right move a day, Up/Down or the page buttons a week.
 - Confirm or a tap opens that day's week: a 07–20 h timeline for Mo–Fr plus
-  one narrow "Sa/So" column holding both weekend days, 13:00 line darker. Entries are frameless areas as in the
+  one narrow "Sa/So" column holding both weekend days, 13:00 line denser, the
+  month upright above the hours. Entries are frameless areas as in the
   calendar: own ones light grey with bold title and time, partner ones (`k`)
   paler; all-day entries (and 00:00–24:00 days of multi-day events) a strip on
-  top. Overlapping entries of one kind share an area; where own and partner
-  time overlap, partner time takes the right third of the column.
+  top. Entries overlapping one of their kind step right with a white outline;
+  where own and partner time overlap, partner time takes the right third.
 - In the week, Left/Right move a day (across week ends), Up/Down or the page
-  buttons a week, Confirm steps through the day's entries (shown in the panel
-  below the grid), a tap selects the day or the entry under the finger; Back
-  returns to the overview.
+  buttons a week, Confirm steps through the day's entries, a tap selects the
+  day or the entry under the finger. A selected entry shows a card with full
+  title, date, time and place; Back closes it, then returns to the overview.
 - One request (`/plan/api/tage?von=&n=14`) brings two weeks: the one asked for
   and the next, or the previous when stepping back. Up to eight weeks stay in
   memory while Plan is open.
