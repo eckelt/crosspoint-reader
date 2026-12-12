@@ -99,18 +99,11 @@ void CalendarActivity::finishSync() {
 }
 
 void CalendarActivity::rangeFor(deskleaf::Date& first, deskleaf::Date& last) const {
-  if (view == View::Month) {
-    first = {cursor.year, cursor.month, 1};
-    last = {cursor.year, cursor.month, deskleaf::daysInMonth(cursor.year, cursor.month)};
-    return;
-  }
-  first = deskleaf::mondayOf(cursor);  // day, weekend, week and detail: the cursor's week
+  first = deskleaf::mondayOf(cursor);  // day, weekend and detail: the cursor's week
   last = deskleaf::addDays(first, 6);
   // The day view peeks at the next day, which after Sunday is next week's Monday.
-  if (view != View::Week) {
-    const deskleaf::Date next = deskleaf::view::peekDay(cursor);
-    if (deskleaf::isoString(next) > deskleaf::isoString(last)) last = next;
-  }
+  const deskleaf::Date next = deskleaf::view::peekDay(cursor);
+  if (deskleaf::isoString(next) > deskleaf::isoString(last)) last = next;
 }
 
 void CalendarActivity::ensureLoaded(const bool force) {
@@ -204,22 +197,6 @@ void CalendarActivity::step(const int direction) {
         cursor = deskleaf::addDays(cursor, direction);
       }
       break;
-    case View::Week:
-      cursor = deskleaf::addDays(cursor, 7 * direction);
-      break;
-    case View::Month: {
-      int m = cursor.month + direction;
-      int y = cursor.year;
-      if (m < 1) {
-        m = 12;
-        --y;
-      } else if (m > 12) {
-        m = 1;
-        ++y;
-      }
-      cursor = {y, m, std::min(cursor.day, deskleaf::daysInMonth(y, m))};
-      break;
-    }
   }
   show();
 }
@@ -390,8 +367,8 @@ void CalendarActivity::loop() {
   }
   if (!mappedInput.wasScreenTapped(tx, ty)) return;
   if (ty < headerHeight) {
-    // Tapping the header switches to the next view when today is already shown,
-    // otherwise it returns to today in the current view.
+    // Tapping the header opens the week when today is already shown,
+    // otherwise it returns to today.
     const auto weekMonday = [](deskleaf::Date d) { return deskleaf::addDays(d, -deskleaf::weekdayMon0(d)); };
     bool onToday = false;
     switch (view) {
@@ -399,12 +376,6 @@ void CalendarActivity::loop() {
         onToday = deskleaf::sameDate(cursor, today) ||
                   (deskleaf::view::isWeekend(cursor) && deskleaf::view::isWeekend(today) &&
                    deskleaf::sameDate(weekMonday(cursor), weekMonday(today)));
-        break;
-      case View::Week:
-        onToday = deskleaf::sameDate(weekMonday(cursor), weekMonday(today));
-        break;
-      case View::Month:
-        onToday = cursor.year == today.year && cursor.month == today.month;
         break;
       case View::Popup:
       case View::Detail:
@@ -438,35 +409,6 @@ void CalendarActivity::loop() {
       view = View::Popup;
       show();
     }
-  } else if (view == View::Month) {
-    // Same grid geometry as view::drawMonth.
-    const int colW = deskleaf::view::monthColumnWidth(renderer.getScreenWidth());
-    const int gridX = deskleaf::view::kMonthGridX;
-    const int headH = renderer.getLineHeight(SMALL_FONT_ID) + 6;
-    const deskleaf::Date first{cursor.year, cursor.month, 1};
-    const int lead = deskleaf::weekdayMon0(first);
-    const int rows = (lead + deskleaf::daysInMonth(cursor.year, cursor.month) + 6) / 7;
-    const int bottom = renderer.getScreenHeight() - UITheme::getInstance().getMetrics().buttonHintsHeight;
-    const int cellH = (bottom - headerHeight - headH) / rows;
-    const int col = (tx - gridX) / colW;
-    const int row = (ty - headerHeight - headH) / cellH;
-    if (tx >= gridX && col >= 0 && col < 7 && row >= 0 && row < rows) {
-      const deskleaf::Date d = deskleaf::addDays(first, row * 7 + col - lead);
-      if (d.month == cursor.month) {
-        cursor = d;
-        view = View::Day;
-        show();
-      }
-    }
-  } else if (view == View::Week) {
-    const int bottom = renderer.getScreenHeight() - UITheme::getInstance().getMetrics().buttonHintsHeight;
-    const int rowH = (bottom - headerHeight) / 7;
-    const int row = (ty - headerHeight) / rowH;
-    if (row >= 0 && row < 7) {
-      cursor = deskleaf::addDays(cursor, row - deskleaf::weekdayMon0(cursor));
-      view = View::Day;
-      show();
-    }
   }
 }
 
@@ -496,18 +438,6 @@ void CalendarActivity::render(RenderLock&&) {
     case View::Day:
       view_ns::dayTitle(cursor, title, sizeof(title), subtitle, sizeof(subtitle), true);
       break;
-    case View::Week: {
-      const deskleaf::Date mon = deskleaf::addDays(cursor, -deskleaf::weekdayMon0(cursor));
-      const deskleaf::Date sun = deskleaf::addDays(mon, 6);
-      std::snprintf(title, sizeof(title), "KW %d", deskleaf::isoWeek(cursor));
-      std::snprintf(subtitle, sizeof(subtitle), "%d.%d. – %d.%d.%d", mon.day, mon.month, sun.day, sun.month,
-                    sun.year);
-      break;
-    }
-    case View::Month:
-      std::snprintf(title, sizeof(title), "%s", deskleaf::monthNameDe(cursor.month));
-      std::snprintf(subtitle, sizeof(subtitle), "%d", cursor.year);
-      break;
     case View::Popup:
       view_ns::dayTitle(cursor, title, sizeof(title), subtitle, sizeof(subtitle), true);
       break;
@@ -534,21 +464,16 @@ void CalendarActivity::render(RenderLock&&) {
   } else if (view == View::Note) {
     const int page = std::min(notePage, static_cast<int>(notePages.size()) - 1);
     noteNext = view_ns::drawNoteCard(renderer, noteEntry, bottom, notePages[page]);
-  } else if (view == View::Day || view == View::Popup || view == View::Detail) {
+  } else {
     view_ns::drawDay(renderer, events, cursor, today, status, headerHeight, bottom, &hits);
     if (view == View::Popup && detailIndex >= 0 && detailIndex < static_cast<int>(events.size())) {
       popupBox = view_ns::drawPopup(renderer, events[detailIndex], headerHeight, bottom);
     }
-  } else if (view == View::Week) {
-    view_ns::drawWeek(renderer, events, cursor, today, headerHeight, bottom);
-  } else {
-    view_ns::drawMonth(renderer, events, cursor.year, cursor.month, today, headerHeight, bottom);
   }
 
-  const char* nextView = "Woche";
   const auto labels = view == View::Detail || view == View::Note ? mappedInput.mapLabels(tr(STR_BACK), "", "<", ">")
                       : view == View::Popup ? mappedInput.mapLabels(tr(STR_BACK), "Details", "", "")
-                                            : mappedInput.mapLabels(tr(STR_BACK), nextView, "<", ">");
+                                            : mappedInput.mapLabels(tr(STR_BACK), "Woche", "<", ">");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

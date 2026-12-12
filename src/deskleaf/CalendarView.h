@@ -85,17 +85,6 @@ int drawDetail(const GfxRenderer& r, const CalEvent& event, int bottom, int firs
 // header band, its text below, paged like drawDetail.
 int drawNoteCard(const GfxRenderer& r, const knowledge::Entry& note, int bottom, int firstNoteBlock);
 
-// Monday-based week containing `day`, one row per day.
-void drawWeek(const GfxRenderer& r, const std::vector<CalEvent>& events, Date day, Date today, int top, int bottom);
-
-// Month grid with ISO week numbers and event markers.
-// Month grid: seven equal columns between these side margins (tap mapping uses it too).
-constexpr int kMonthGridX = 4;
-inline int monthColumnWidth(int screenW) { return (screenW - 2 * kMonthGridX) / 7; }
-
-void drawMonth(const GfxRenderer& r, const std::vector<CalEvent>& events, int year, int month, Date today, int top,
-               int bottom);
-
 // Complete sleep screen: header, today's timeline and a footer with the sync time.
 void drawSleepScreen(const GfxRenderer& r, const std::vector<CalEvent>& events, Date today, const Status& status);
 

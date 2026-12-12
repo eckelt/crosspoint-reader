@@ -9,13 +9,13 @@ namespace deskleaf {
 struct CalEvent;
 }
 
-// Data model and JSON parsing for PlanActivity, kept free of Arduino headers (lib/DeskleafCalendar)
-// so host tests can cover it.
+// Data model of PlanActivity (Verfügbarkeit), built from the stored calendar weeks; kept free of
+// Arduino headers (lib/DeskleafCalendar) so host tests can cover it.
 namespace deskleaf::plan {
 
 constexpr int MAX_DAYS = 100;
-constexpr int REQUEST_DAYS = 91;  // 13 whole weeks, Monday to Sunday
-static_assert(REQUEST_DAYS <= MAX_DAYS, "overview request must fit the day buffer");
+constexpr int REQUEST_DAYS = 91;  // the quarter: 13 whole weeks, Monday to Sunday
+static_assert(REQUEST_DAYS <= MAX_DAYS, "the quarter must fit the day buffer");
 constexpr int MAX_RANGES = 8;
 constexpr int MAX_ENTRIES = 24;
 
@@ -37,28 +37,13 @@ struct Entry {
   uint16_t to = 0;
   bool allDay = false;
   bool free = false;
-  bool other = false;  // from the partner calendar, shown as "Belegt"
+  bool other = false;  // from the partner calendar
   std::string title;
   std::string place;
 };
 
-// GET /plan/api/auslastung. Fills up to maxDays and sets today; returns the
-// day count, or -1 when the body is not the expected JSON. Days whose date is
-// not a valid YYYY-MM-DD are skipped.
-int parseOverview(const std::string& json, Day* out, int maxDays, std::string& today);
-
-// One day of GET /plan/api/tage.
-struct DayList {
-  std::string date;  // YYYY-MM-DD
-  std::vector<Entry> entries;
-};
-
-// GET /plan/api/tage?von=&n=. Returns the day count (at most maxDays; each day
-// at most MAX_ENTRIES entries), or -1. Days with an invalid date are skipped.
-int parseDays(const std::string& json, std::vector<DayList>& out, int maxDays);
-
 // Drops emoji and other pictographs the reader fonts cannot draw (titles and
-// places pass through it while parsing), then tidies the spaces left behind.
+// places pass through it), then tidies the spaces left behind.
 std::string withoutSymbols(const std::string& text);
 
 // Calendar arithmetic on "YYYY-MM-DD" (proleptic Gregorian, no time zone).

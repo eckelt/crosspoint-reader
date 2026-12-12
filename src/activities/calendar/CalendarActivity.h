@@ -1,9 +1,10 @@
 #pragma once
-// Deskleaf calendar: day, week and month views of the payload the Deskleaf
-// bridge sends over BLE. Left/Right (or swipes) page, Confirm (or a tap on the
-// header) switches the view, a long press on Confirm or the screen syncs, Back
-// goes home. In the month view a tap on a day opens that day. The sync
-// runs on a worker task, so the stored calendar stays usable meanwhile.
+// Deskleaf calendar: the day view of the stored calendar weeks, with an event's
+// popup, detail page and linked notes. Left/Right (or swipes) page days,
+// Confirm (or a header tap on today) opens the cursor's week in PlanActivity,
+// which holds the week and the quarter. A long press on Confirm or the screen
+// syncs, Back goes home. The sync runs on a worker task, so the stored
+// calendar stays usable meanwhile.
 #include <DeskleafCalendar.h>
 
 #include <string>
@@ -30,14 +31,14 @@ class CalendarActivity final : public Activity {
   bool bypassesQuickResume() const override { return true; }
 
  private:
-  enum class View : uint8_t { Day, Week, Month, Popup, Detail, Note };
+  enum class View : uint8_t { Day, Popup, Detail, Note };
   static std::string startDate;
 
   void step(int direction);
   void cycleView();
   void startSync();
   void finishSync();
-  // Events are loaded per view: the cursor's week, or the weeks of its month.
+  // Events are loaded for the cursor's week (plus the peeked next day).
   void rangeFor(deskleaf::Date& first, deskleaf::Date& last) const;
   void ensureLoaded(bool force);
   void show();  // ensureLoaded + requestUpdate after a view or cursor change
