@@ -138,8 +138,8 @@ runs.
 - Overview: one row per week, weekends half as wide; each day shows a bar for
   07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
   Left/Right move a day, Up/Down or the page buttons a week.
-- Confirm or a tap opens that day's week: a 07–20 h timeline, Mo–Fr full
-  width, Sa/So half, 13:00 line darker. Own entries are white blocks with
+- Confirm or a tap opens that day's week: a 07–20 h timeline for Mo–Fr plus
+  one narrow "Sa/So" column holding both weekend days, 13:00 line darker. Own entries are white blocks with
   start time and title, partner entries (`k`) grey, all-day entries a strip on
   top. Overlapping entries of one kind share a block.
 - In the week, Left/Right move a day (across week ends), Up/Down or the page

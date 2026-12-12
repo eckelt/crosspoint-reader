@@ -104,8 +104,11 @@ class PlanActivity final : public Activity {
   struct WeekLayout {
     int x, gutter, weekdayW, weekendW;
     int headY, headH, allDayY, allDayH, gridY, gridH, detailY;
-    int colX(int i) const { return x + gutter + (i < 5 ? i * weekdayW : 5 * weekdayW + (i - 5) * weekendW); }
-    int colW(int i) const { return i < 5 ? weekdayW : weekendW; }
+    // Columns 0-4 are Mo-Fr, column 5 holds Sa and So together, half as wide.
+    static constexpr int COLUMNS = 6;
+    static int colOf(int day) { return day < 5 ? day : 5; }
+    int colX(int c) const { return x + gutter + c * weekdayW; }
+    int colW(int c) const { return c < 5 ? weekdayW : weekendW; }
     int minuteY(int m) const;
   };
   WeekLayout weekLayout(const Week& week) const;

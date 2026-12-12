@@ -307,36 +307,52 @@ void PlanActivity::tapWeek(const int px, const int py) {
   if (!week) return;
   const WeekLayout l = weekLayout(*week);
   int col = -1;
-  for (int i = 0; i < 7; ++i) {
-    if (px >= l.colX(i) && px < l.colX(i) + l.colW(i)) col = i;
+  for (int c = 0; c < WeekLayout::COLUMNS; ++c) {
+    if (px >= l.colX(c) && px < l.colX(c) + l.colW(c)) col = c;
   }
   if (col < 0 || py < l.headY || py >= l.detailY) return;
-  const auto& entries = week->days[col];
+  // The weekend column keeps the weekend day already selected, else Saturday.
+  int day = col < 5 ? col : (weekDay >= 5 ? weekDay : 5);
   int hit = -1;
+  const int lastDay = col < 5 ? col : 6;
   if (py >= l.allDayY && py < l.allDayY + l.allDayH) {
-    // All-day strip: the next all-day entry of that day.
-    const int n = static_cast<int>(entries.size());
-    const int startAt = col == weekDay ? weekEntry + 1 : 0;
-    for (int k = 0; k < n && hit < 0; ++k) {
-      const int i = (startAt + k) % n;
-      if (entries[i].allDay) hit = i;
+    // All-day strip: the next all-day entry of the column, after the selected one.
+    std::vector<std::pair<int, int>> all;
+    for (int d = col; d <= lastDay; ++d) {
+      for (int i = 0; i < static_cast<int>(week->days[d].size()); ++i) {
+        if (week->days[d][i].allDay) all.emplace_back(d, i);
+      }
+    }
+    if (!all.empty()) {
+      size_t next = 0;
+      for (size_t k = 0; k < all.size(); ++k) {
+        if (all[k].first == weekDay && all[k].second == weekEntry) next = (k + 1) % all.size();
+      }
+      day = all[next].first;
+      hit = all[next].second;
     }
   } else if (py >= l.gridY) {
     // Timeline: the entry under the finger, own entries before partner ones.
     const int minute = BAR_FROM + (py - l.gridY) * (BAR_TO - BAR_FROM) / std::max(1, l.gridH);
-    for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
-      const Entry& e = entries[i];
-      if (e.allDay) continue;
-      // Same clamping as the drawing: entries outside 07-20 h sit at the edges.
-      const int from = std::clamp<int>(e.from, BAR_FROM, BAR_TO - 15);
-      const int to = std::max(std::min<int>(e.to, BAR_TO), from + 15);
-      if (minute < from || minute >= to) continue;
-      if (hit < 0 || (entries[hit].other && !e.other)) hit = i;
+    for (int d = col; d <= lastDay; ++d) {
+      const auto& entries = week->days[d];
+      for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+        const Entry& e = entries[i];
+        if (e.allDay) continue;
+        // Same clamping as the drawing: entries outside 07-20 h sit at the edges.
+        const int from = std::clamp<int>(e.from, BAR_FROM, BAR_TO - 15);
+        const int to = std::max(std::min<int>(e.to, BAR_TO), from + 15);
+        if (minute < from || minute >= to) continue;
+        if (hit < 0 || (week->days[day][hit].other && !e.other)) {
+          day = d;
+          hit = i;
+        }
+      }
     }
   }
   {
     RenderLock lock(*this);
-    weekDay = col;
+    weekDay = day;
     weekEntry = hit;
   }
   requestUpdate();
@@ -506,7 +522,7 @@ PlanActivity::WeekLayout PlanActivity::weekLayout(const Week& week) const {
   l.gutter = renderer.getTextWidth(SMALL_FONT_ID, "20") + 6;
   const int w = renderer.getScreenWidth() - 2 * pad - l.gutter;
   // Five weekday columns, weekend columns half as wide (as in the overview).
-  l.weekdayW = w * 2 / 12;
+  l.weekdayW = w * 2 / 11;
   l.weekendW = l.weekdayW / 2;
   l.headY = metrics.topPadding + metrics.headerHeight + 2;
   l.headH = smallH + 6;
@@ -638,7 +654,7 @@ void PlanActivity::renderWeek() {
 
   const WeekLayout l = weekLayout(*week);
   const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
-  const int right = l.colX(6) + l.colW(6);
+  const int right = l.colX(5) + l.colW(5);
   const int gridBottom = l.minuteY(BAR_TO);
   const Entry* chosen = weekEntry >= 0 && weekEntry < static_cast<int>(week->days[weekDay].size())
                             ? &week->days[weekDay][weekEntry]
@@ -653,32 +669,40 @@ void PlanActivity::renderWeek() {
     renderer.drawText(SMALL_FONT_ID, l.x, y - smallH / 2, label);
   }
 
-  for (int c = 0; c < 7; ++c) {
+  for (int c = 0; c < WeekLayout::COLUMNS; ++c) {
     const int x = l.colX(c);
     const int w = l.colW(c);
-    const std::string date = deskleaf::plan::addDays(weekMonday, c);
-    const auto& entries = week->days[c];
+    const int lastDay = c < 5 ? c : 6;
+    const bool selCol = WeekLayout::colOf(weekDay) == c;
 
-    // Day header: "Mo 11", only the number when the column is too narrow.
+    // Day header: "Mo 11", only the number when the column is too narrow;
+    // the weekend column reads "Sa/So".
     char head[8];
-    snprintf(head, sizeof(head), "%s %d", WEEKDAYS[(c + 1) % 7], dayOf(date.c_str()));
-    const char* label = renderer.getTextWidth(SMALL_FONT_ID, head) + 4 <= w ? head : head + 3;
-    const bool isToday = date == today;
-    const bool sel = c == weekDay;
-    if (sel) renderer.fillRect(x, l.headY, w, l.headH, true);
+    const std::string date = deskleaf::plan::addDays(weekMonday, c);
+    if (c < 5) {
+      snprintf(head, sizeof(head), "%s %d", WEEKDAYS[c + 1], dayOf(date.c_str()));
+    } else {
+      snprintf(head, sizeof(head), "Sa/So");
+    }
+    const char* label = c < 5 && renderer.getTextWidth(SMALL_FONT_ID, head) + 4 > w ? head + 3 : head;
+    bool isToday = false;
+    for (int d = c; d <= lastDay; ++d) isToday = isToday || deskleaf::plan::addDays(weekMonday, d) == today;
+    if (selCol) renderer.fillRect(x, l.headY, w, l.headH, true);
     const int tw = renderer.getTextWidth(SMALL_FONT_ID, label);
-    renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, l.headY + 3, label, !sel);
-    if (isToday) renderer.drawLine(x + 2, l.headY + l.headH - 2, x + w - 3, l.headY + l.headH - 2, !sel);
+    renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, l.headY + 3, label, !selCol);
+    if (isToday) renderer.drawLine(x + 2, l.headY + l.headH - 2, x + w - 3, l.headY + l.headH - 2, !selCol);
     renderer.drawLine(x, l.headY, x, gridBottom, true);
 
-    // All-day strip: the first all-day entry, "+" when there are more.
+    // All-day strip: the column's first all-day entry, "+" when there are more.
     if (l.allDayH > 0) {
       int count = 0;
       const Entry* first = nullptr;
-      for (const Entry& e : entries) {
-        if (!e.allDay) continue;
-        if (!first) first = &e;
-        ++count;
+      for (int d = c; d <= lastDay; ++d) {
+        for (const Entry& e : week->days[d]) {
+          if (!e.allDay) continue;
+          if (!first) first = &e;
+          ++count;
+        }
       }
       if (first) {
         const int ay = l.allDayY + 2;
@@ -689,53 +713,57 @@ void PlanActivity::renderWeek() {
         if (count > 1) text = "+" + std::to_string(count - 1) + " " + text;
         const std::string cut = renderer.truncatedText(SMALL_FONT_ID, text.c_str(), w - 7);
         renderer.drawText(SMALL_FONT_ID, x + 4, ay + 1, cut.c_str());
-        if (chosen && chosen->allDay && sel) renderer.drawRect(x + 1, ay - 1, w - 1, ah + 2, 2, true);
+        if (chosen && chosen->allDay && selCol) renderer.drawRect(x + 1, ay - 1, w - 1, ah + 2, 2, true);
       }
     }
 
-    // Timeline blocks: partner time first, own entries on top of it.
-    for (const auto& b : deskleaf::plan::blocks(entries)) {
-      // Entries outside 07-20 h stay inside the grid, as thin blocks at its edges.
-      const int y0 = std::min(l.minuteY(b.from), gridBottom - 6);
-      const int y1 = std::max(l.minuteY(b.to), y0 + 6);
-      const int bx = x + 2;
-      const int bw = b.other ? w - 3 : w - 6;
-      const int bh = y1 - y0;
-      bool hasChosen = false;
-      for (const int i : b.items) hasChosen = hasChosen || (sel && &entries[i] == chosen);
-      if (b.other) {
-        renderer.fillRectDither(bx, y0, bw, bh, LightGray);
-        renderer.drawRect(bx, y0, bw, bh, 1, true);
-      } else {
-        renderer.fillRect(bx, y0, bw, bh, false);
-        bool allFree = true;
-        for (const int i : b.items) allFree = allFree && entries[i].free;
-        renderer.drawRect(bx, y0, bw, bh, allFree ? 1 : 2, true);
-      }
-      if (hasChosen) renderer.drawRect(bx - 1, y0 - 1, bw + 2, bh + 2, 3, true);
+    for (int d = c; d <= lastDay; ++d) {
+      const auto& entries = week->days[d];
+      const bool sel = d == weekDay;
+      // Timeline blocks: partner time first, own entries on top of it.
+      for (const auto& b : deskleaf::plan::blocks(entries)) {
+        // Entries outside 07-20 h stay inside the grid, as thin blocks at its edges.
+        const int y0 = std::min(l.minuteY(b.from), gridBottom - 6);
+        const int y1 = std::max(l.minuteY(b.to), y0 + 6);
+        const int bx = x + 2;
+        const int bw = b.other ? w - 3 : w - 6;
+        const int bh = y1 - y0;
+        bool hasChosen = false;
+        for (const int i : b.items) hasChosen = hasChosen || (sel && &entries[i] == chosen);
+        if (b.other) {
+          renderer.fillRectDither(bx, y0, bw, bh, LightGray);
+          renderer.drawRect(bx, y0, bw, bh, 1, true);
+        } else {
+          renderer.fillRect(bx, y0, bw, bh, false);
+          bool allFree = true;
+          for (const int i : b.items) allFree = allFree && entries[i].free;
+          renderer.drawRect(bx, y0, bw, bh, allFree ? 1 : 2, true);
+        }
+        if (hasChosen) renderer.drawRect(bx - 1, y0 - 1, bw + 2, bh + 2, 3, true);
 
-      // Text per entry while it fits: start time, then up to two title lines.
-      const int tx = bx + 3;
-      const int textW = bw - 6;
-      int ty = y0 + 2;
-      for (const int i : b.items) {
-        if (textW < 8 || ty + smallH > y1) break;
-        const Entry& e = entries[i];
-        if (!b.other) {
-          const std::string t = renderer.truncatedText(SMALL_FONT_ID, clock(e.from).c_str(), textW);
-          renderer.drawText(SMALL_FONT_ID, tx, ty, t.c_str());
-          ty += smallH;
+        // Text per entry while it fits: start time, then up to two title lines.
+        const int tx = bx + 3;
+        const int textW = bw - 6;
+        int ty = y0 + 2;
+        for (const int i : b.items) {
+          if (textW < 8 || ty + smallH > y1) break;
+          const Entry& e = entries[i];
+          if (!b.other) {
+            const std::string t = renderer.truncatedText(SMALL_FONT_ID, clock(e.from).c_str(), textW);
+            renderer.drawText(SMALL_FONT_ID, tx, ty, t.c_str());
+            ty += smallH;
+          }
+          const std::string title = entryTitle(e);
+          const auto lines = renderer.wrappedText(SMALL_FONT_ID, title.c_str(), textW, b.other ? 1 : 2);
+          for (const auto& line : lines) {
+            if (ty + smallH > y1) break;
+            if (b.other)
+              renderer.fillRect(tx - 1, ty, renderer.getTextWidth(SMALL_FONT_ID, line.c_str()) + 2, smallH, false);
+            renderer.drawText(SMALL_FONT_ID, tx, ty, line.c_str());
+            ty += smallH;
+          }
+          ty += 2;
         }
-        const std::string title = entryTitle(e);
-        const auto lines = renderer.wrappedText(SMALL_FONT_ID, title.c_str(), textW, b.other ? 1 : 2);
-        for (const auto& line : lines) {
-          if (ty + smallH > y1) break;
-          if (b.other)
-            renderer.fillRect(tx - 1, ty, renderer.getTextWidth(SMALL_FONT_ID, line.c_str()) + 2, smallH, false);
-          renderer.drawText(SMALL_FONT_ID, tx, ty, line.c_str());
-          ty += smallH;
-        }
-        ty += 2;
       }
     }
   }
