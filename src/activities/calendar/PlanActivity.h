@@ -4,8 +4,10 @@
 #include <string>
 #include <vector>
 
+#include "DeskleafCalendar.h"
 #include "DeskleafPlan.h"
 #include "activities/Activity.h"
+#include "deskleaf/CalendarView.h"
 
 // Read-only availability view ("Verfügbarkeit"): a quarter of workload at a
 // glance, and a week as a 07-20 h timeline on demand. Fork-only feature.
@@ -40,7 +42,9 @@ class PlanActivity final : public Activity {
  private:
   enum class State { LOADING, OVERVIEW, WEEK, FAILED };
   static std::string startDate;
-  void openDay(const std::string& date);  // the calendar's day view for that date
+  void openDay(const std::string& date);                 // the calendar's day view for that date
+  void openEventDetail();                                // the selected entry's full page in the calendar
+  deskleaf::view::HitBox popupBox{0, 0, 0, 0, nullptr};  // the open card, for tap tests
 
   State state = State::LOADING;
   State shownState = State::LOADING;  // what is on the panel, for the refresh mode
@@ -58,8 +62,9 @@ class PlanActivity final : public Activity {
   struct Week {
     std::string monday;
     std::array<std::vector<Entry>, 7> days;
+    std::vector<deskleaf::CalEvent> events;  // Entry::source points here
   };
-  static constexpr int MAX_WEEKS = 8;
+  static constexpr int MAX_WEEKS = 3;  // with their events (notes included)
   std::vector<Week> weeks;
   std::string weekMonday;
   int weekDay = 0;     // 0 = Monday

@@ -162,8 +162,10 @@ at once.
   where own and partner time overlap, partner time takes the right third.
 - In the week, Left/Right move a day (across week ends), Up/Down or the page
   buttons a week, Confirm steps through the day's entries, a tap selects the
-  day or the entry under the finger. A selected entry shows a card with full
-  title, date, time and place; Back closes it, then returns to the overview.
+  entry under the finger. A selected entry opens the calendar's own card for
+  that event (the same as in the day view); Confirm or a tap on it opens the
+  full page in the calendar, and Back from there returns to the week. Back or
+  a tap beside the card closes it.
 - Up to eight weeks stay in memory while Verfügbarkeit is open.
 
 ## Notes from the Brain

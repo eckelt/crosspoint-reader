@@ -40,6 +40,7 @@ struct Entry {
   bool other = false;  // from the partner calendar
   std::string title;
   std::string place;
+  int source = -1;  // index of the calendar event it comes from (entriesOn), -1 = none
 };
 
 // Drops emoji and other pictographs the reader fonts cannot draw (titles and

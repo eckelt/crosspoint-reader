@@ -31,6 +31,8 @@ constexpr unsigned long kSyncLongPressMs = 800;
 }  // namespace
 
 std::string CalendarActivity::startDate;
+deskleaf::CalEvent CalendarActivity::startEvent;
+bool CalendarActivity::startWithEvent = false;
 
 void CalendarActivity::onEnter() {
   Activity::onEnter();
@@ -42,6 +44,20 @@ void CalendarActivity::onEnter() {
   if (!startDate.empty() && deskleaf::parseIsoDate(startDate, start)) cursor = start;
   startDate.clear();
   ensureLoaded(true);
+  if (startWithEvent) {
+    startWithEvent = false;
+    for (size_t i = 0; i < events.size(); ++i) {
+      const deskleaf::CalEvent& e = events[i];
+      if (e.start == startEvent.start && e.end == startEvent.end && e.subject == startEvent.subject &&
+          e.calendar == startEvent.calendar) {
+        detailIndex = static_cast<int>(i);
+        backToWeek = true;
+        openDetailPage();
+        break;
+      }
+    }
+    startEvent = deskleaf::CalEvent{};
+  }
   const int64_t now = static_cast<int64_t>(time(nullptr));
   syncPending = !clockValid || state.lastSyncEpoch == 0 || now - state.lastSyncEpoch > kAutoSyncAgeSeconds;
   requestUpdate();
@@ -306,6 +322,10 @@ void CalendarActivity::loop() {
     }
     if (mappedInput.wasReleased(Button::Back) || mappedInput.wasBackGesture() ||
         mappedInput.wasReleased(Button::Confirm) || tapped) {
+      if (backToWeek) {  // opened from the week: back there, at that day
+        cycleView();
+        return;
+      }
       view = View::Day;
       detailIndex = -1;
       show();

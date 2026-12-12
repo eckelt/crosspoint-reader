@@ -19,6 +19,12 @@ class CalendarActivity final : public Activity {
   // The availability week hands over here: the next CalendarActivity opens
   // that date ("YYYY-MM-DD") instead of today.
   static void openDayOf(const std::string& date) { startDate = date; }
+  // ... and with that event's full page open; Back from it returns to the week.
+  static void openEventOf(const std::string& date, const deskleaf::CalEvent& event) {
+    startDate = date;
+    startEvent = event;
+    startWithEvent = true;
+  }
 
   CalendarActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : Activity("Calendar", renderer, mappedInput) {}
@@ -35,6 +41,9 @@ class CalendarActivity final : public Activity {
  private:
   enum class View : uint8_t { Day, Popup, Detail, Note };
   static std::string startDate;
+  static deskleaf::CalEvent startEvent;
+  static bool startWithEvent;
+  bool backToWeek = false;  // the detail page was opened from the week
 
   void step(int direction);
   void cycleView();

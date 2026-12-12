@@ -109,6 +109,7 @@ void fromCalendar() {
   const auto mon = entriesOn(events, "2026-12-14");
   CHECK(mon.size() == 4);  // Suiteify, Call, Kita, Fokus; not the doodle one
   CHECK(mon[0].title == "Suiteify" && mon[2].other && mon[2].title == "Kita");
+  CHECK(mon[0].source == 0 && mon[2].source == 2 && mon[3].source == 6);  // back to the calendar event
   CHECK(mon[3].free && mon[3].title == "Fokus");
   const auto tue = entriesOn(events, "2026-12-15");
   CHECK(tue.size() == 1 && tue[0].allDay && tue[0].other);

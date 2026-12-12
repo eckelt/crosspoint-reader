@@ -106,6 +106,15 @@ bool PlanActivity::handleHomeGesture() {
   return true;
 }
 
+void PlanActivity::openEventDetail() {
+  const Week* week = findWeek(weekMonday);
+  if (!week || weekEntry < 0 || weekEntry >= static_cast<int>(week->days[weekDay].size())) return;
+  const int source = week->days[weekDay][weekEntry].source;
+  if (source < 0 || source >= static_cast<int>(week->events.size())) return;
+  CalendarActivity::openEventOf(deskleaf::plan::addDays(weekMonday, weekDay), week->events[source]);
+  activityManager.goToCalendar();
+}
+
 void PlanActivity::openDay(const std::string& date) {
   CalendarActivity::openDayOf(date);
   activityManager.goToCalendar();
@@ -160,8 +169,9 @@ void PlanActivity::loadWeek(const std::string& monday) {
   if (!deskleaf::parseIsoDate(monday, from)) return;
   std::vector<deskleaf::CalEvent> events;
   deskleaf::CALENDAR.loadRange(from, deskleaf::addDays(from, 6), events);
-  Week week{monday, {}};
+  Week week{monday, {}, {}};
   for (int d = 0; d < 7; ++d) week.days[d] = deskleaf::plan::entriesOn(events, deskleaf::plan::addDays(monday, d));
+  week.events = std::move(events);
   weeks.push_back(std::move(week));
   while (static_cast<int>(weeks.size()) > MAX_WEEKS) weeks.erase(weeks.begin());
 }
@@ -369,6 +379,28 @@ void PlanActivity::loop() {
       if (mappedInput.wasReaderMenuSwipeUp()) {  // home-key boards: the bottom-edge swipe
         handleHomeGesture();
         return;
+      }
+      if (weekEntry >= 0) {
+        // The calendar's card is open: Confirm or a tap on it opens the full
+        // page, Back or a tap beside it closes it.
+        deskleaf::view::HitBox box{};
+        {
+          RenderLock lock(*this);
+          box = popupBox;
+        }
+        const bool onCard = tapped && tx >= box.x && tx < box.x + box.w && ty >= box.y && ty < box.y + box.h;
+        if (mappedInput.wasPressed(B::Confirm) || onCard) {
+          openEventDetail();
+          return;
+        }
+        if (tapped || mappedInput.wasPressed(B::Back)) {
+          {
+            RenderLock lock(*this);
+            weekEntry = -1;
+          }
+          requestUpdate();
+          return;
+        }
       }
       if (mappedInput.wasPressed(B::Back)) {
         // Back closes the entry card first, then returns to the overview.
@@ -816,30 +848,14 @@ void PlanActivity::renderWeek() {
     }
   }
 
-  // Only with an entry selected: a card over the bottom of the grid with
-  // the full title, date, time and place.
-  if (chosen) {
-    const int left = metrics.contentSidePadding;
-    const int width = pageWidth - 2 * left;
-    const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-    const std::string title = entryTitle(*chosen);
-    const auto lines = renderer.wrappedText(UI_10_FONT_ID, title.c_str(), width - 16, 2, EpdFontFamily::BOLD);
-    const int cardH = static_cast<int>(lines.size()) * lineH + smallH + 16;
-    const int cardY = l.detailY - cardH - 4;
-    renderer.fillRoundedRect(left - 4, cardY - 4, width + 8, cardH + 8, 8, Color::White);
-    renderer.drawRoundedRect(left, cardY, width, cardH, 2, 6, true);
-    int y = cardY + 6;
-    for (const auto& line : lines) {
-      renderer.drawText(UI_10_FONT_ID, left + 8, y, line.c_str(), true, EpdFontFamily::BOLD);
-      y += lineH;
-    }
-    const std::string selDate = deskleaf::plan::addDays(weekMonday, weekDay);
-    std::string info = shortDate(selDate.c_str(), (weekDay + 1) % 7) + " · ";
-    info += chosen->allDay ? "ganztägig" : clock(chosen->from) + "–" + clock(chosen->to);
-    if (chosen->free) info += " · frei";
-    if (!chosen->place.empty()) info += " · " + chosen->place;
-    const std::string cut = renderer.truncatedText(SMALL_FONT_ID, info.c_str(), width - 16);
-    renderer.drawText(SMALL_FONT_ID, left + 8, y + 2, cut.c_str());
+  // An entry selected: the calendar's own card for that event, over the faded week.
+  popupBox = deskleaf::view::HitBox{0, 0, 0, 0, nullptr};
+  if (chosen && chosen->source >= 0 && chosen->source < static_cast<int>(week->events.size())) {
+    deskleaf::view::fadeScreen(renderer);
+    popupBox = deskleaf::view::drawPopup(renderer, week->events[chosen->source], l.headY, l.detailY);
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "Details", "<", ">");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    return;
   }
 
   const auto labels = mappedInput.mapLabels("Übersicht", "Termin", "<", ">");

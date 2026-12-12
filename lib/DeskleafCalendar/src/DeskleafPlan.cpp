@@ -230,10 +230,12 @@ void fillDays(const std::vector<CalEvent>& events, const std::string& first, con
 
 std::vector<Entry> entriesOn(const std::vector<CalEvent>& events, const std::string& date) {
   std::vector<Entry> out;
-  for (const CalEvent& e : events) {
+  for (size_t k = 0; k < events.size(); ++k) {
+    const CalEvent& e = events[k];
     const Kind kind = kindOf(e);
     if (kind == Kind::None || e.isCancelled || !e.coversDate(date)) continue;
     Entry entry;
+    entry.source = static_cast<int>(k);
     entry.allDay = allDayOn(e, date);
     entry.from = entry.allDay ? 0 : static_cast<uint16_t>(std::clamp(e.startMinutesOn(date), 0, 1440));
     entry.to = entry.allDay ? 1440 : static_cast<uint16_t>(std::clamp(e.endMinutesOn(date), 0, 1440));
