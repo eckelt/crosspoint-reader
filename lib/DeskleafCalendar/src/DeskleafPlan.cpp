@@ -37,6 +37,26 @@ long toDays(const std::string& date) {
                        std::atoi(date.substr(8, 2).c_str()));
 }
 
+// Decodes one UTF-8 sequence at s[i]; returns its length (1 for a stray byte).
+size_t utf8At(const std::string& s, const size_t i, uint32_t& cp) {
+  const auto b = static_cast<unsigned char>(s[i]);
+  size_t n = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 1;
+  if (i + n > s.size()) n = 1;
+  cp = n == 1 ? b : b & (0xFF >> (n + 1));
+  for (size_t k = 1; k < n; ++k) cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+  return n;
+}
+
+// Pictographs the reader fonts lack (they would show as boxes), plus the
+// invisible joiners and selectors that build emoji sequences.
+bool isSymbol(const uint32_t cp) {
+  return (cp >= 0x2190 && cp <= 0x2BFF) ||    // arrows, technical, shapes, dingbats
+         (cp >= 0x1F000 && cp <= 0x1FAFF) ||  // emoji, flags
+         (cp >= 0xFE00 && cp <= 0xFE0F) ||    // variation selectors
+         (cp >= 0xE0000 && cp <= 0xE007F) ||  // tag characters
+         cp == 0x200D || cp == 0x20E3 || cp == 0x3030 || cp == 0x303D;
+}
+
 Entry readEntry(JsonObjectConst t) {
   Entry e;
   e.from = static_cast<uint16_t>(std::clamp(static_cast<int>(t["von"] | 0), 0, 1440));
@@ -46,11 +66,27 @@ Entry readEntry(JsonObjectConst t) {
   e.allDay = (t["g"] | 0) != 0 || (e.from == 0 && e.to >= 1440);
   e.free = (t["frei"] | 0) != 0;
   e.other = (t["k"] | 0) != 0;
-  e.title = t["t"] | "";
-  e.place = t["o"] | "";
+  e.title = withoutSymbols(t["t"] | "");
+  e.place = withoutSymbols(t["o"] | "");
   return e;
 }
 }  // namespace
+
+std::string withoutSymbols(const std::string& text) {
+  std::string out;
+  out.reserve(text.size());
+  for (size_t i = 0; i < text.size();) {
+    uint32_t cp = 0;
+    const size_t n = utf8At(text, i, cp);
+    if (!isSymbol(cp)) {
+      // No doubled or leading spaces where a symbol stood between words.
+      if (!(cp == ' ' && (out.empty() || out.back() == ' '))) out.append(text, i, n);
+    }
+    i += n;
+  }
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  return out;
+}
 
 bool validDate(const char* d) {
   if (strlen(d) != 10 || d[4] != '-' || d[7] != '-') return false;

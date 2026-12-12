@@ -49,6 +49,10 @@ struct DayList {
 // at most MAX_ENTRIES entries), or -1. Days with an invalid date are skipped.
 int parseDays(const std::string& json, std::vector<DayList>& out, int maxDays);
 
+// Drops emoji and other pictographs the reader fonts cannot draw (titles and
+// places pass through it while parsing), then tidies the spaces left behind.
+std::string withoutSymbols(const std::string& text);
+
 // Calendar arithmetic on "YYYY-MM-DD" (proleptic Gregorian, no time zone).
 bool validDate(const char* date);
 std::string addDays(const std::string& date, int days);

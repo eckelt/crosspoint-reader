@@ -76,6 +76,15 @@ void dayList() {
   CHECK(entries.size() == 2 && entries[1].from == 840 && entries[1].free);
 }
 
+void symbols() {
+  CHECK(withoutSymbols("\xF0\x9F\x8E\x84\xF0\x9F\x8E\x81 Advent") == "Advent");                    // 🎄🎁
+  CHECK(withoutSymbols("Team \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB Sync") == "Team Sync");  // 👩‍💻
+  CHECK(withoutSymbols("\xE2\x9C\x85 Erledigt \xE2\x9D\xA4\xEF\xB8\x8F") == "Erledigt");           // ✅ ❤️
+  CHECK(withoutSymbols("Café – Übergabe „Q1“ 5 € …") == "Café – Übergabe „Q1“ 5 € …");
+  CHECK(withoutSymbols("") == "");
+  CHECK(withoutSymbols("\xF0\x9F") == "\xF0\x9F");  // truncated sequence: kept as is
+}
+
 void dates() {
   CHECK(addDays("2026-12-31", 1) == "2027-01-01");
   CHECK(addDays("2027-03-01", -1) == "2027-02-28");
@@ -126,6 +135,7 @@ int runPlanTests() {
   limits();
   badInput();
   dayList();
+  symbols();
   dates();
   weekDays();
   blockClusters();
