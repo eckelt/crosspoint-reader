@@ -762,21 +762,42 @@ void PlanActivity::renderWeek() {
         const int split = inner * 2 / 3;
         const int bx = shared && b.other ? x + 2 + split + 2 : x + 2;
         const int bw = !shared ? inner : (b.other ? inner - split - 2 : split);
-        const int bh = y1 - y0;
-        bool hasChosen = false;
-        for (const int i : b.items) hasChosen = hasChosen || (sel && &entries[i] == chosen);
-        fillArea(renderer, bx, y0, bw, bh, b.other);
-        if (hasChosen) renderer.drawRoundedRect(bx - 1, y0 - 1, bw + 2, bh + 2, 2, 5, true);
+        // Each entry gets its own area; later ones in a cluster step right and
+        // carry a white outline, so a short entry inside a long one stays visible.
+        struct Area {
+          int x, y, w, h;
+        };
+        std::vector<Area> areas;
+        areas.reserve(b.items.size());
+        for (size_t k = 0; k < b.items.size(); ++k) {
+          const Entry& e = entries[b.items[k]];
+          const int ey0 = std::min(l.minuteY(e.from), gridBottom - 6) + 1;
+          const int ey1 = std::max(l.minuteY(e.to) - 1, ey0 + 5);
+          const int ox = static_cast<int>(std::min<size_t>(k, 2)) * 5;
+          const Area a{bx + ox, ey0, bw - ox, ey1 - ey0};
+          if (k > 0) renderer.fillRoundedRect(a.x - 2, a.y - 2, a.w + 2, a.h + 4, 5, Color::White);
+          fillArea(renderer, a.x, a.y, a.w, a.h, b.other);
+          areas.push_back(a);
+        }
+        for (size_t k = 0; k < b.items.size(); ++k) {
+          if (sel && &entries[b.items[k]] == chosen) {
+            const Area& a = areas[k];
+            renderer.drawRoundedRect(a.x - 1, a.y - 1, a.w + 2, a.h + 2, 2, 5, true);
+          }
+        }
 
-        // Per entry while it fits: bold title (two lines), then the time.
-        const int tx = bx + 4;
-        const int textW = bw - 7;
+        // Per entry, from its own start (or below the text above): bold title
+        // (two lines), then the time.
         const int titleH = renderer.getLineHeight(UI_10_FONT_ID);
         const auto titleStyle = b.other ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD;
         int ty = y0 + 2;
-        for (const int i : b.items) {
-          if (textW < 20 || ty + smallH > y1) break;  // narrow partner strips stay plain
-          const Entry& e = entries[i];
+        for (size_t k = 0; k < b.items.size(); ++k) {
+          const Area& a = areas[k];
+          const int tx = a.x + 4;
+          const int textW = a.w - 7;
+          ty = std::max(ty, a.y + 2);
+          if (textW < 20 || ty + smallH > y1) continue;  // narrow partner strips stay plain
+          const Entry& e = entries[b.items[k]];
           const std::string title = entryTitle(e);
           const bool big = ty + titleH <= y1;
           const int font = big ? UI_10_FONT_ID : SMALL_FONT_ID;
