@@ -1,0 +1,87 @@
+// Host tests for lib/DeskleafCalendar/DeskleafPlan: the /plan API's overview
+// and day lists as the Plan view reads them.
+#include <array>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "DeskleafPlan.h"
+
+using namespace deskleaf::plan;
+
+namespace {
+int failures = 0;
+#define CHECK(cond)                                               \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      ++failures;                                                 \
+    }                                                             \
+  } while (0)
+
+void overview() {
+  const std::string json = R"({"von":"2026-12-16","heute":"2026-12-16","tage":[)"
+                           R"({"d":"2026-12-16","w":3,"f":"","g":0,"b":[[540,780],[840,900]]},)"
+                           R"({"d":"2026-12-17","w":4,"f":"","g":1,"b":[]},)"
+                           R"({"d":"2026-12-25","w":5,"f":"1. Weihnachtstag","g":0,"b":[[100,50]]}]})";
+  std::array<Day, 4> days{};
+  std::string today;
+  CHECK(parseOverview(json, days.data(), 4, today) == 3);
+  CHECK(today == "2026-12-16");
+  CHECK(std::strcmp(days[0].date, "2026-12-16") == 0);
+  CHECK(days[0].weekday == 3);
+  CHECK(days[0].rangeCount == 2);
+  CHECK(days[0].ranges[0][0] == 540);
+  CHECK(days[0].ranges[1][1] == 900);
+  CHECK(days[1].allDay);
+  CHECK(days[2].holiday);
+  CHECK(days[2].rangeCount == 0);  // an empty range is dropped
+}
+
+void limits() {
+  std::string json = R"({"heute":"x","tage":[)";
+  for (int i = 0; i < 5; ++i)
+    json += std::string(i ? "," : "") + R"({"d":"2026-12-1)" + std::to_string(i) + R"(","b":[)" +
+            R"([1,2],[3,4],[5,6],[7,8],[9,10],[11,12],[13,14],[15,16],[17,18],[19,20]]})";
+  json += "]}";
+  std::array<Day, 3> days{};
+  std::string today;
+  CHECK(parseOverview(json, days.data(), 3, today) == 3);
+  CHECK(days[0].rangeCount == MAX_RANGES);
+}
+
+void badInput() {
+  std::array<Day, 4> days{};
+  std::string today = "kept";
+  CHECK(parseOverview("<html>", days.data(), 2, today) == -1);
+  CHECK(parseOverview(R"({"heute":"2026-01-01"})", days.data(), 2, today) == -1);
+  CHECK(today == "kept");  // a rejected answer leaves the old overview alone
+  const int n = parseOverview(R"({"heute":"2026-12-14","tage":[{"d":"2026--1-05","w":1},{"d":"2026- 1-05","w":1},)"
+                              R"({"d":"2026-13-01","w":2},{"d":"2026-12-14","w":1}]})",
+                              days.data(), 4, today);
+  CHECK(n == 1);
+  CHECK(std::strcmp(days[0].date, "2026-12-14") == 0);
+}
+
+void dayList() {
+  const std::string json = R"({"d":"2026-12-16","termine":[)"
+                           R"({"von":0,"bis":1440,"t":"Messe","o":"","g":1,"frei":0},)"
+                           R"({"von":840,"bis":900,"t":"Kunde","o":"Hamburg","g":0,"frei":1}]})";
+  std::vector<Entry> entries;
+  CHECK(parseDay(json, entries) == 2);
+  CHECK(entries.size() == 2 && entries[0].allDay);
+  CHECK(entries.size() == 2 && entries[1].title == "Kunde" && entries[1].place == "Hamburg");
+  CHECK(entries.size() == 2 && entries[1].from == 840 && entries[1].free);
+  CHECK(parseDay("[]", entries) == -1);
+  CHECK(entries.empty());
+}
+}  // namespace
+
+int runPlanTests() {
+  overview();
+  limits();
+  badInput();
+  dayList();
+  return failures;
+}

@@ -35,6 +35,7 @@
 #include "calendar/QrCodesActivity.h"
 #include "deskleaf/DeskleafCalendarService.h"
 #include "deskleaf/DeskleafNetJob.h"
+#include "calendar/PlanActivity.h"
 #endif
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
@@ -341,6 +342,7 @@ void ActivityManager::goToClicker() { replaceActivity(std::make_unique<ClickerAc
 void ActivityManager::goToQrCodes() { replaceActivity(std::make_unique<QrCodesActivity>(renderer, mappedInput)); }
 void ActivityManager::goToSpick() { replaceActivity(std::make_unique<SpickActivity>(renderer, mappedInput)); }
 void ActivityManager::goToToday() { replaceActivity(std::make_unique<TodayActivity>(renderer, mappedInput)); }
+void ActivityManager::goToPlan() { replaceActivity(std::make_unique<PlanActivity>(renderer, mappedInput)); }
 void ActivityManager::goToChecklists() {
   replaceActivity(std::make_unique<ChecklistsActivity>(renderer, mappedInput));
 }
@@ -399,6 +401,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
     } else if (activityName == "Calendar") {
       initialMenuItem = HomeMenuItem::CALENDAR;
+    } else if (activityName == "Plan") {
+      initialMenuItem = HomeMenuItem::PLAN;
     }
   }
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));

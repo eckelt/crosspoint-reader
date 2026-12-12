@@ -378,6 +378,7 @@ static void testBatteryHistory() {
 
 int runFeedTests();
 int runKnowledgeTests();
+int runPlanTests();
 
 int main() {
   testAttendees();
@@ -397,6 +398,7 @@ int main() {
   testWake();
   failures += runFeedTests();
   failures += runKnowledgeTests();
+  failures += runPlanTests();
   if (failures == 0) std::printf("deskleaf_calendar: all tests passed\n");
   return failures == 0 ? 0 : 1;
 }

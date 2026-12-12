@@ -26,12 +26,16 @@
 #include "components/UITheme.h"
 #include "components/icons/deskleafHome48.h"
 #include "fontIds.h"
+#if DESKLEAF_CALENDAR
+#include "activities/calendar/PlanActivity.h"
+#endif
 
 #if DESKLEAF_CALENDAR
 
 namespace {
 // Deskleaf springboard: the Home menu as a grid of icon tiles below the cover.
 constexpr int kSpringColumns = 3;
+constexpr int kSpringMaxTiles3 = 12;  // more tiles than 4 rows of 3 switch to 4 columns
 constexpr int kSpringGap = 10;
 constexpr int kSpringIcon = 48;  // lucide at 48 px, no frame (components/icons/deskleafHome48.h)
 constexpr int kSpringMaxTileH = 104;
@@ -45,9 +49,12 @@ Rect springboardRect(const GfxRenderer& renderer, const Rect& content) {
 }
 
 // Tile size for `count` tiles in `grid`: equal columns, rows as tall as fit.
+int springColumns(const int count) { return count > kSpringMaxTiles3 ? kSpringColumns + 1 : kSpringColumns; }
+
 void springboardTile(const Rect& grid, const int count, int& tileW, int& tileH) {
-  const int rows = std::max(1, (count + kSpringColumns - 1) / kSpringColumns);
-  tileW = (grid.width - (kSpringColumns - 1) * kSpringGap) / kSpringColumns;
+  const int cols = springColumns(count);
+  const int rows = std::max(1, (count + cols - 1) / cols);
+  tileW = (grid.width - (cols - 1) * kSpringGap) / cols;
   tileH = std::min(kSpringMaxTileH, (grid.height - (rows - 1) * kSpringGap) / rows);
 }
 
@@ -57,9 +64,10 @@ int springboardTileAt(const Rect& grid, const int count, const int x, const int 
   if (x < grid.x || y < grid.y) return -1;
   const int col = (x - grid.x) / (tileW + kSpringGap);
   const int row = (y - grid.y) / (tileH + kSpringGap);
-  if (col >= kSpringColumns || (x - grid.x) % (tileW + kSpringGap) >= tileW) return -1;
+  const int cols = springColumns(count);
+  if (col >= cols || (x - grid.x) % (tileW + kSpringGap) >= tileW) return -1;
   if ((y - grid.y) % (tileH + kSpringGap) >= tileH) return -1;
-  const int tile = row * kSpringColumns + col;
+  const int tile = row * cols + col;
   return tile < count ? tile : -1;
 }
 
@@ -70,6 +78,7 @@ const uint8_t* springboardIcon(const UIIcon icon, const std::string& label) {
   if (label == "Checklisten") return ChecklistIcon;
   if (label == "Spick") return SpickIcon;
   if (label == "Heute") return TodayIcon;
+  if (label == "Plan") return PlanIcon;
   switch (icon) {
     case Folder:
       return FolderIcon;
@@ -97,9 +106,10 @@ void drawSpringboard(GfxRenderer& renderer, const Rect& grid, const std::vector<
   int tileW = 0, tileH = 0;
   springboardTile(grid, count, tileW, tileH);
   const int lh = renderer.getLineHeight(UI_10_FONT_ID);
+  const int cols = springColumns(count);
   for (int i = 0; i < count; ++i) {
-    const int x = grid.x + (i % kSpringColumns) * (tileW + kSpringGap);
-    const int y = grid.y + (i / kSpringColumns) * (tileH + kSpringGap);
+    const int x = grid.x + (i % cols) * (tileW + kSpringGap);
+    const int y = grid.y + (i / cols) * (tileH + kSpringGap);
     const bool on = i == selected;
     const auto style = on ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
     const int block = kSpringIcon + 6 + lh;
@@ -131,6 +141,9 @@ int HomeActivity::getMenuItemCount() const {
   }
   if (hasCalendarSlot()) {
     count += 6;  // Calendar, Clicker, QR codes, Checklists, Spick, Heute
+  }
+  if (hasPlanSlot()) {
+    count++;
   }
   return count;
 }
@@ -332,6 +345,9 @@ void HomeActivity::onEnter() {
   // even when no SD plugins are installed yet so Plugin Hub can be installed
   // from inside the Plugins screen (or users can sideload plugins manually).
   hasPlugins = SETTINGS.pluginsEnabled != 0;
+#if DESKLEAF_CALENDAR
+  hasPlan = PlanActivity::isConfigured();
+#endif
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (UITheme::getInstance().hasCoverGridHome()) {
@@ -348,7 +364,9 @@ void HomeActivity::onEnter() {
   }
 
   const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, hasLibrarySlot());
+  selectorIndex = initialMenuItem == HomeMenuItem::NONE
+                      ? 0
+                      : base + menuItemToIndex(initialMenuItem, hasLibrarySlot(), hasPlanSlot());
 
   // Trigger first update
   requestUpdate();
@@ -409,7 +427,7 @@ void HomeActivity::loop() {
       return;
     }
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, hasLibrarySlot())) {
+    switch (indexToMenuItem(menuIndex, hasLibrarySlot(), hasPlanSlot())) {
       case HomeMenuItem::FILE_BROWSER:
         onFileBrowserOpen();
         break;
@@ -442,6 +460,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuItem::TODAY:
         onTodayOpen();
+        break;
+      case HomeMenuItem::PLAN:
+        onPlanOpen();
         break;
       default:
         break;
@@ -684,6 +705,10 @@ void HomeActivity::render(RenderLock&&) {
     menuItems.push_back("Heute");
     menuIcons.push_back(Book);
   }
+  if (hasPlanSlot()) {
+    menuItems.push_back("Plan");
+    menuIcons.push_back(Book);
+  }
 
   if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
     // Insert Continue Reading at the top if enabled in theme
@@ -775,5 +800,11 @@ void HomeActivity::onSpickOpen() {
 void HomeActivity::onTodayOpen() {
 #if DESKLEAF_CALENDAR
   activityManager.goToToday();
+#endif
+}
+
+void HomeActivity::onPlanOpen() {
+#if DESKLEAF_CALENDAR
+  activityManager.goToPlan();
 #endif
 }

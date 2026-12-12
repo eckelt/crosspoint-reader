@@ -116,6 +116,31 @@ Two home tiles use the worker over Wi-Fi (`deskleaf-feed.txt`, see above):
 Only one task drives Wi-Fi: screen changes and deep sleep stop a running
 fetch first.
 
+## Plan
+
+The **Plan** tile (after Heute) shows about three months of workload from a
+booking backend's `/plan` API, and one day's entries on demand. It appears
+only when `/.crosspoint/plan.json` exists:
+
+```json
+{"url": "https://<host>", "clientId": "...", "clientSecret": "..."}
+```
+
+`clientId`/`clientSecret` are a Cloudflare Access service token, sent as
+`CF-Access-Client-Id`/`CF-Access-Client-Secret` to that host only. The token
+sits in plain text on the card, and the TLS certificate is not checked (as for
+the other network features), so use an `https://` url and a token that only
+opens the `/plan` application.
+
+- Overview: one row per week, weekends half as wide; each day shows a bar for
+  07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
+  Left/Right move a day, Up/Down or the page buttons a week.
+- Confirm or a tap opens the day list; Left/Right step through days, Back
+  returns to the overview.
+- Wi-Fi: it joins a saved network by itself (a button press cancels), switches
+  the radio off after a minute without a fetch and on leaving; there is no
+  network picker and no restart.
+
 ## Notes from the Brain
 
 With the bridge in reach the notes come as K frames (see above). Otherwise,

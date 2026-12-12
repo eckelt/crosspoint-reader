@@ -30,6 +30,9 @@ class HomeActivity final : public Activity {
 #else
   bool hasCalendarSlot() const { return false; }
 #endif
+  // Plan tile after "Heute", only when /.crosspoint/plan.json exists.
+  bool hasPlan = false;
+  bool hasPlanSlot() const { return hasCalendarSlot() && hasPlan; }
   bool hasContinueReading = false;
   bool coverRendered = false;      // Track if cover has been rendered once
   bool coverBufferStored = false;  // Track if cover buffer is stored
@@ -47,7 +50,7 @@ class HomeActivity final : public Activity {
   const bool cleanInitialRefresh;
 
   // Convert HomeMenuItem to menu index (used in onEnter)
-  static int menuItemToIndex(HomeMenuItem item, bool hasOpdsUrl) {
+  static int menuItemToIndex(HomeMenuItem item, bool hasOpdsUrl, bool hasPlan) {
     int i = 0;
     if (item == HomeMenuItem::FILE_BROWSER) return i;
     ++i;
@@ -70,11 +73,13 @@ class HomeActivity final : public Activity {
     if (item == HomeMenuItem::SPICK) return i;
     ++i;
     if (item == HomeMenuItem::TODAY) return i;
+    ++i;
+    if (item == HomeMenuItem::PLAN) return hasPlan ? i : 0;
     return 0;
   }
 
   // Convert menu index to HomeMenuItem (used in loop)
-  static HomeMenuItem indexToMenuItem(int idx, bool hasOpdsUrl) {
+  static HomeMenuItem indexToMenuItem(int idx, bool hasOpdsUrl, bool hasPlan) {
     int i = 0;
     if (idx == i++) return HomeMenuItem::FILE_BROWSER;
     if (idx == i++) return HomeMenuItem::LIBRARY;
@@ -87,7 +92,10 @@ class HomeActivity final : public Activity {
     if (idx == i++) return HomeMenuItem::QR_CODES;
     if (idx == i++) return HomeMenuItem::CHECKLISTS;
     if (idx == i++) return HomeMenuItem::SPICK;
-    if (idx == i) return HomeMenuItem::TODAY;
+    if (idx == i++) return HomeMenuItem::TODAY;
+    if (hasPlan && idx == i) return HomeMenuItem::PLAN;
+#else
+    (void)hasPlan;
 #endif
     return HomeMenuItem::NONE;
   }
@@ -104,6 +112,7 @@ class HomeActivity final : public Activity {
   void onChecklistsOpen();
   void onSpickOpen();
   void onTodayOpen();
+  void onPlanOpen();
 
   int getMenuItemCount() const;
   bool storeCoverBuffer();    // Store frame buffer for cover image
