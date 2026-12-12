@@ -661,7 +661,7 @@ void PlanActivity::renderOverview() {
     }
 
     // Free and busy at a glance: free time white inside a faint dotted
-    // outline, partner time (family, Kita) light gray, own work black.
+    // outline, partner time (family, Kita) light gray, own work dark gray.
     // Partner time never blocks the day.
     const auto paintRanges = [&](const std::array<std::array<uint16_t, 2>, deskleaf::plan::MAX_RANGES>& ranges,
                                  const int count, const Color color) {
@@ -680,7 +680,7 @@ void PlanActivity::renderOverview() {
     } else if (bw > 3 && bh > 3) {
       if (isToday) renderer.fillRoundedRect(bx - 1, by - 1, bw + 2, bh + 2, 3, Color::White);
       if (d.allDay) {
-        renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::Black);
+        renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::DarkGray);
       } else if (!weekend || anything) {
         if (d.otherAllDay) {
           renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::LightGray);
@@ -688,7 +688,7 @@ void PlanActivity::renderOverview() {
           dottedOutline(renderer, bx, by, bw, bh);
         }
         paintRanges(d.otherRanges, d.otherRangeCount, Color::LightGray);
-        paintRanges(d.ranges, d.rangeCount, Color::Black);
+        paintRanges(d.ranges, d.rangeCount, Color::DarkGray);
         if (!weekend) {
           const int noon = by + (NOON - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
           renderer.drawLine(bx - 4, noon, bx - 2, noon, !isToday);
