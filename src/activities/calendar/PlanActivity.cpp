@@ -670,8 +670,10 @@ void PlanActivity::renderOverview() {
       bw = w - 6;
       bh = h - smallH - 4;
     } else {
-      renderer.drawText(SMALL_FONT_ID, x + 3, y + 2, num, true, numStyle);
       bx = x + numW + 2;
+      // Right-aligned against the strip, so "4" and "24" sit at the same gap.
+      const int tw = renderer.getTextWidth(SMALL_FONT_ID, num, numStyle);
+      renderer.drawText(SMALL_FONT_ID, bx - 5 - tw, y + 2, num, true, numStyle);
       by = y + 3;
       bw = w - numW - 5;
       bh = h - 6;
