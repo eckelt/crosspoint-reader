@@ -78,7 +78,7 @@ const uint8_t* springboardIcon(const UIIcon icon, const std::string& label) {
   if (label == "Checklisten") return ChecklistIcon;
   if (label == "Spick") return SpickIcon;
   if (label == "Heute") return TodayIcon;
-  if (label == "Plan") return PlanIcon;
+  if (label == "Verfügbarkeit") return PlanIcon;
   switch (icon) {
     case Folder:
       return FolderIcon;
@@ -706,7 +706,7 @@ void HomeActivity::render(RenderLock&&) {
     menuIcons.push_back(Book);
   }
   if (hasPlanSlot()) {
-    menuItems.push_back("Plan");
+    menuItems.push_back("Verfügbarkeit");
     menuIcons.push_back(Book);
   }
 

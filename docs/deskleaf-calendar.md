@@ -116,9 +116,9 @@ Two home tiles use the worker over Wi-Fi (`deskleaf-feed.txt`, see above):
 Only one task drives Wi-Fi: screen changes and deep sleep stop a running
 fetch first.
 
-## Plan
+## Verfügbarkeit (Plan)
 
-The **Plan** tile (after Heute) shows about three months of workload from a
+The **Verfügbarkeit** tile (after Heute; internally PlanActivity) shows about three months of workload from a
 booking backend's `/plan` API, and a week as a timeline on demand. It appears
 only when `plan.json` exists in the SD root (where the web file manager can
 put it) or in `/.crosspoint`; the root file wins:

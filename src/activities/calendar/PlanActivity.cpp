@@ -599,11 +599,11 @@ void PlanActivity::render(RenderLock&&) {
   } else if (state == State::WEEK) {
     renderWeek();
   } else {
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, "Plan");
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, "Verfügbarkeit");
     const int lh = renderer.getLineHeight(UI_10_FONT_ID);
     const int top = (pageHeight - lh) / 2;
     if (state == State::FAILED) {
-      renderer.drawCenteredText(UI_10_FONT_ID, top, "Plan nicht verfügbar", true, EpdFontFamily::BOLD);
+      renderer.drawCenteredText(UI_10_FONT_ID, top, "Keine Daten abrufbar", true, EpdFontFamily::BOLD);
       const auto lines =
           renderer.wrappedText(UI_10_FONT_ID, error.c_str(), pageWidth - 2 * metrics.contentSidePadding, 3);
       int y = top + lh + 10;
