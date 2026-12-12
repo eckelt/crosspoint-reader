@@ -65,16 +65,55 @@ void badInput() {
 }
 
 void dayList() {
-  const std::string json = R"({"d":"2026-12-16","termine":[)"
+  const std::string json = R"({"von":"2026-12-16","tage":[{"d":"2026-12-16","termine":[)"
                            R"({"von":0,"bis":1440,"t":"Messe","o":"","g":1,"frei":0},)"
-                           R"({"von":840,"bis":900,"t":"Kunde","o":"Hamburg","g":0,"frei":1}]})";
-  std::vector<Entry> entries;
-  CHECK(parseDay(json, entries) == 2);
+                           R"({"von":840,"bis":900,"t":"Kunde","o":"Hamburg","g":0,"frei":1}]}]})";
+  std::vector<DayList> days;
+  CHECK(parseDays(json, days, 7) == 1);
+  const std::vector<Entry>& entries = days[0].entries;
   CHECK(entries.size() == 2 && entries[0].allDay);
   CHECK(entries.size() == 2 && entries[1].title == "Kunde" && entries[1].place == "Hamburg");
   CHECK(entries.size() == 2 && entries[1].from == 840 && entries[1].free);
-  CHECK(parseDay("[]", entries) == -1);
-  CHECK(entries.empty());
+}
+
+void dates() {
+  CHECK(addDays("2026-12-31", 1) == "2027-01-01");
+  CHECK(addDays("2027-03-01", -1) == "2027-02-28");
+  CHECK(addDays("2028-03-01", -1) == "2028-02-29");
+  CHECK(weekdayOf("2026-12-12") == 6);  // Saturday
+  CHECK(weekdayOf("2027-01-11") == 1);
+  CHECK(mondayOf("2026-12-12") == "2026-12-07");
+  CHECK(mondayOf("2027-01-17") == "2027-01-11");
+  CHECK(mondayOf("2027-01-11") == "2027-01-11");
+  CHECK(!validDate("2027-1-11"));
+}
+
+void weekDays() {
+  const std::string json =
+      R"({"von":"2027-01-11","tage":[)"
+      R"({"d":"2027-01-11","termine":[{"von":540,"bis":780,"t":"Option","o":"","g":0,"frei":0,"k":0}]},)"
+      R"({"d":"bad","termine":[]},)"
+      R"({"d":"2027-01-12","termine":[{"von":840,"bis":900,"t":"Belegt","o":"","g":0,"frei":0,"k":1}]}]})";
+  std::vector<DayList> out;
+  CHECK(parseDays(json, out, 14) == 2);
+  CHECK(out.size() == 2 && out[1].date == "2027-01-12");
+  CHECK(out.size() == 2 && out[1].entries.size() == 1 && out[1].entries[0].other);
+  CHECK(out.size() == 2 && !out[0].entries[0].other);
+  CHECK(parseDays(R"({"tage":5})", out, 14) == -1);
+}
+
+void blockClusters() {
+  std::vector<Entry> es(5);
+  es[0] = Entry{540, 780, false, false, false, "Option", ""};
+  es[1] = Entry{600, 660, false, false, false, "Community", ""};
+  es[2] = Entry{840, 900, false, false, true, "Belegt", ""};
+  es[3] = Entry{0, 1440, true, false, false, "Messe", ""};
+  es[4] = Entry{780, 900, false, false, false, "Pipelines", ""};  // touches, does not overlap
+  const auto bs = blocks(es);
+  CHECK(bs.size() == 3);
+  CHECK(bs.size() == 3 && bs[0].other && bs[0].items.size() == 1 && bs[0].items[0] == 2);
+  CHECK(bs.size() == 3 && !bs[1].other && bs[1].from == 540 && bs[1].to == 780 && bs[1].items.size() == 2);
+  CHECK(bs.size() == 3 && bs[2].from == 780 && bs[2].items[0] == 4);
 }
 }  // namespace
 
@@ -83,5 +122,8 @@ int runPlanTests() {
   limits();
   badInput();
   dayList();
+  dates();
+  weekDays();
+  blockClusters();
   return failures;
 }

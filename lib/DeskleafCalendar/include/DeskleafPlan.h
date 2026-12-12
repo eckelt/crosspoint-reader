@@ -29,6 +29,7 @@ struct Entry {
   uint16_t to = 0;
   bool allDay = false;
   bool free = false;
+  bool other = false;  // from the partner calendar, shown as "Belegt"
   std::string title;
   std::string place;
 };
@@ -38,7 +39,30 @@ struct Entry {
 // not a valid YYYY-MM-DD are skipped.
 int parseOverview(const std::string& json, Day* out, int maxDays, std::string& today);
 
-// GET /plan/api/tag. Returns the entry count (at most MAX_ENTRIES), or -1.
-int parseDay(const std::string& json, std::vector<Entry>& out);
+// One day of GET /plan/api/tage.
+struct DayList {
+  std::string date;  // YYYY-MM-DD
+  std::vector<Entry> entries;
+};
+
+// GET /plan/api/tage?von=&n=. Returns the day count (at most maxDays; each day
+// at most MAX_ENTRIES entries), or -1. Days with an invalid date are skipped.
+int parseDays(const std::string& json, std::vector<DayList>& out, int maxDays);
+
+// Calendar arithmetic on "YYYY-MM-DD" (proleptic Gregorian, no time zone).
+bool validDate(const char* date);
+std::string addDays(const std::string& date, int days);
+int weekdayOf(const std::string& date);  // 0 = Sunday
+std::string mondayOf(const std::string& date);
+
+// Overlapping timed entries of one kind (own or partner) merged into one block,
+// as the week view draws them. `items` index into the day's entries, by start.
+struct Block {
+  uint16_t from = 0;
+  uint16_t to = 0;
+  bool other = false;
+  std::vector<int> items;
+};
+std::vector<Block> blocks(const std::vector<Entry>& entries);
 
 }  // namespace deskleaf::plan

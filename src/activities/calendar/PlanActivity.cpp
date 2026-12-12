@@ -32,7 +32,9 @@ constexpr int BAR_FROM = 7 * 60;
 constexpr int BAR_TO = 20 * 60;
 constexpr int NOON = 13 * 60;
 // The radio goes off after this long without a fetch; the next one rejoins.
-constexpr unsigned long WIFI_IDLE_MS = 60 * 1000;
+constexpr unsigned long WIFI_IDLE_MS = 5 * 60 * 1000;
+// Days per week-view request: the week asked for plus the next (or previous).
+constexpr int FETCH_DAYS = 14;
 
 const char* const WEEKDAYS[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
 const char* const MONTHS[] = {"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"};
@@ -47,10 +49,31 @@ std::string clock(int minutes) {
 }
 
 // "Mi 16.12."
-std::string shortDate(const deskleaf::plan::Day& d) {
+std::string shortDate(const char* date, const int weekday) {
   char buf[16];
-  snprintf(buf, sizeof(buf), "%s %d.%d.", WEEKDAYS[d.weekday % 7], dayOf(d.date), monthOf(d.date));
+  snprintf(buf, sizeof(buf), "%s %d.%d.", WEEKDAYS[weekday % 7], dayOf(date), monthOf(date));
   return buf;
+}
+std::string shortDate(const deskleaf::plan::Day& d) { return shortDate(d.date, d.weekday); }
+
+// "11.–17. Jan" or "28. Dez – 3. Jan"
+std::string weekRange(const std::string& monday) {
+  const std::string sunday = deskleaf::plan::addDays(monday, 6);
+  const int m0 = monthOf(monday.c_str());
+  const int m1 = monthOf(sunday.c_str());
+  char buf[32];
+  if (m0 == m1) {
+    snprintf(buf, sizeof(buf), "%d.–%d. %s", dayOf(monday.c_str()), dayOf(sunday.c_str()), MONTHS[m1 - 1]);
+  } else {
+    snprintf(buf, sizeof(buf), "%d. %s – %d. %s", dayOf(monday.c_str()), MONTHS[m0 - 1], dayOf(sunday.c_str()),
+             MONTHS[m1 - 1]);
+  }
+  return buf;
+}
+
+std::string entryTitle(const deskleaf::plan::Entry& e) {
+  if (e.title.empty()) return e.other ? "Belegt" : "(ohne Titel)";
+  return e.title;
 }
 }  // namespace
 
@@ -143,20 +166,50 @@ void PlanActivity::loadOverview() {
   state = State::OVERVIEW;
 }
 
-void PlanActivity::loadDay() {
+const PlanActivity::Week* PlanActivity::findWeek(const std::string& monday) const {
+  for (const Week& w : weeks) {
+    if (w.monday == monday) return &w;
+  }
+  return nullptr;
+}
+
+void PlanActivity::loadWeek() {
   std::string body;
-  const bool ok = fetch(std::string("/plan/api/tag?d=") + days[selected].date, body);
+  const bool ok = fetch("/plan/api/tage?von=" + fetchFrom + "&n=" + std::to_string(FETCH_DAYS), body);
+  std::vector<deskleaf::plan::DayList> list;
+  const int n = ok ? deskleaf::plan::parseDays(body, list, FETCH_DAYS) : -1;
+  body.clear();
+  body.shrink_to_fit();
   RenderLock lock(*this);
   if (!ok) {
     state = State::FAILED;
     return;
   }
-  if (deskleaf::plan::parseDay(body, entries) < 0) {
-    error = "Antwort unlesbar";
+  if (n <= 0) {
+    error = n < 0 ? "Antwort unlesbar" : "Keine Tage in der Antwort";
     state = State::FAILED;
     return;
   }
-  state = State::DAY;
+  // Each response replaces the weeks it covers; the oldest cached weeks go first.
+  const std::string first = deskleaf::plan::mondayOf(fetchFrom);
+  for (const std::string& monday : {first, deskleaf::plan::addDays(first, 7)}) {
+    weeks.erase(std::remove_if(weeks.begin(), weeks.end(), [&](const Week& w) { return w.monday == monday; }),
+                weeks.end());
+    weeks.push_back(Week{monday, {}});
+  }
+  while (static_cast<int>(weeks.size()) > MAX_WEEKS) weeks.erase(weeks.begin());
+  for (auto& d : list) {
+    const std::string monday = deskleaf::plan::mondayOf(d.date);
+    for (Week& w : weeks) {
+      if (w.monday == monday) w.days[(deskleaf::plan::weekdayOf(d.date) + 6) % 7] = std::move(d.entries);
+    }
+  }
+  if (!findWeek(weekMonday)) {
+    error = "Woche fehlt in der Antwort";
+    state = State::FAILED;
+    return;
+  }
+  state = State::WEEK;
 }
 
 // Joins a saved network like the other Deskleaf views (no network picker); a
@@ -185,8 +238,8 @@ void PlanActivity::onEnter() {
 
 void PlanActivity::onExit() {
   Activity::onExit();
-  entries.clear();
-  entries.shrink_to_fit();
+  weeks.clear();
+  weeks.shrink_to_fit();
   // Like the other Deskleaf views: radio off, no restart.
   if (WiFi.getMode() != WIFI_MODE_NULL) deskleaf::wifisync::leave();
 }
@@ -200,6 +253,95 @@ void PlanActivity::moveSelection(const int delta) {
   requestUpdate();
 }
 
+// Shows a cached week at once; otherwise fetches it with the week after it,
+// or, when stepping backwards, with the week before it.
+void PlanActivity::openWeek(const std::string& monday, const int day, const bool backward) {
+  RenderLock lock(*this);  // render reads weekMonday/weekDay/weekEntry together
+  weekMonday = monday;
+  weekDay = std::clamp(day, 0, 6);
+  weekEntry = -1;
+  if (findWeek(monday)) {
+    state = State::WEEK;
+  } else {
+    fetchFrom = backward ? deskleaf::plan::addDays(monday, -7) : monday;
+    state = State::LOADING;
+    pending = Pending::WEEK;
+  }
+  requestUpdate();
+}
+
+void PlanActivity::stepDay(const int delta) {
+  const int next = weekDay + delta;
+  if (next < 0) {
+    openWeek(deskleaf::plan::addDays(weekMonday, -7), 6, true);
+  } else if (next > 6) {
+    openWeek(deskleaf::plan::addDays(weekMonday, 7), 0, false);
+  } else {
+    {
+      RenderLock lock(*this);
+      weekDay = next;
+      weekEntry = -1;
+    }
+    requestUpdate();
+  }
+}
+
+const PlanActivity::Day* PlanActivity::overviewDay(const std::string& date) const {
+  for (int i = 0; i < dayCount; ++i) {
+    if (date == days[i].date) return &days[i];
+  }
+  return nullptr;
+}
+
+// Back to the quarter, with the day last looked at selected when it is in range.
+void PlanActivity::leaveWeek() {
+  if (const Day* d = overviewDay(deskleaf::plan::addDays(weekMonday, weekDay))) {
+    selected = static_cast<int>(d - days.data());
+  }
+  state = State::OVERVIEW;
+  requestUpdate();
+}
+
+void PlanActivity::tapWeek(const int px, const int py) {
+  const Week* week = findWeek(weekMonday);
+  if (!week) return;
+  const WeekLayout l = weekLayout(*week);
+  int col = -1;
+  for (int i = 0; i < 7; ++i) {
+    if (px >= l.colX(i) && px < l.colX(i) + l.colW(i)) col = i;
+  }
+  if (col < 0 || py < l.headY || py >= l.detailY) return;
+  const auto& entries = week->days[col];
+  int hit = -1;
+  if (py >= l.allDayY && py < l.allDayY + l.allDayH) {
+    // All-day strip: the next all-day entry of that day.
+    const int n = static_cast<int>(entries.size());
+    const int startAt = col == weekDay ? weekEntry + 1 : 0;
+    for (int k = 0; k < n && hit < 0; ++k) {
+      const int i = (startAt + k) % n;
+      if (entries[i].allDay) hit = i;
+    }
+  } else if (py >= l.gridY) {
+    // Timeline: the entry under the finger, own entries before partner ones.
+    const int minute = BAR_FROM + (py - l.gridY) * (BAR_TO - BAR_FROM) / std::max(1, l.gridH);
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
+      const Entry& e = entries[i];
+      if (e.allDay) continue;
+      // Same clamping as the drawing: entries outside 07-20 h sit at the edges.
+      const int from = std::clamp<int>(e.from, BAR_FROM, BAR_TO - 15);
+      const int to = std::max(std::min<int>(e.to, BAR_TO), from + 15);
+      if (minute < from || minute >= to) continue;
+      if (hit < 0 || (entries[hit].other && !e.other)) hit = i;
+    }
+  }
+  {
+    RenderLock lock(*this);
+    weekDay = col;
+    weekEntry = hit;
+  }
+  requestUpdate();
+}
+
 void PlanActivity::loop() {
   using B = MappedInputManager::Button;
 
@@ -207,12 +349,13 @@ void PlanActivity::loop() {
   if (pending != Pending::NONE) {
     const Pending job = pending;
     pending = Pending::NONE;
+    lastJob = job;
     requestUpdateAndWait();
     if (!ensureOnline()) {
       RenderLock lock(*this);
       state = State::FAILED;
     } else {
-      job == Pending::OVERVIEW ? loadOverview() : loadDay();
+      job == Pending::OVERVIEW ? loadOverview() : loadWeek();
       lastFetchMs = millis();
     }
     requestUpdate();
@@ -233,20 +376,13 @@ void PlanActivity::loop() {
         finish();
         return;
       }
-      if (tapped) {
-        const int hit = dayAt(gridLayout(), tx, ty);
-        if (hit >= 0) {
-          selected = hit;
-          state = State::LOADING;
-          pending = Pending::DAY;
-          requestUpdate();
-        }
-        return;
-      }
-      if (mappedInput.wasPressed(B::Confirm)) {
-        state = State::LOADING;
-        pending = Pending::DAY;
-        requestUpdate();
+      int open = -1;
+      if (tapped) open = dayAt(gridLayout(), tx, ty);
+      if (mappedInput.wasPressed(B::Confirm)) open = selected;
+      if (open >= 0) {
+        selected = open;
+        const Day& d = days[open];
+        openWeek(deskleaf::plan::mondayOf(d.date), (d.weekday + 6) % 7, false);
         return;
       }
       if (mappedInput.wasPressed(B::Left)) moveSelection(-1);
@@ -255,25 +391,49 @@ void PlanActivity::loop() {
       if (mappedInput.wasPressed(B::Down) || mappedInput.wasPressed(B::PageForward)) moveSelection(+7);
       break;
     }
-    case State::DAY: {
-      if (mappedInput.wasPressed(B::Back) || mappedInput.wasPressed(B::Confirm) || tapped) {
-        state = State::OVERVIEW;
-        requestUpdate();
+    case State::WEEK: {
+      if (mappedInput.wasPressed(B::Back)) {
+        leaveWeek();
         return;
       }
-      const bool prev = mappedInput.wasPressed(B::Left) || mappedInput.wasPressed(B::PageBack);
-      const bool next = mappedInput.wasPressed(B::Right) || mappedInput.wasPressed(B::PageForward);
-      if ((prev && selected > 0) || (next && selected < dayCount - 1)) {
-        selected += next ? 1 : -1;
-        state = State::LOADING;
-        pending = Pending::DAY;
-        requestUpdate();
+      if (tapped) {
+        tapWeek(tx, ty);
+        return;
+      }
+      if (mappedInput.wasPressed(B::Confirm)) {
+        // Steps through the selected day's entries, then back to the day itself.
+        const Week* week = findWeek(weekMonday);
+        const int n = week ? static_cast<int>(week->days[weekDay].size()) : 0;
+        if (n > 0) {
+          {
+            RenderLock lock(*this);
+            weekEntry = weekEntry + 1 < n ? weekEntry + 1 : -1;
+          }
+          requestUpdate();
+        }
+        return;
+      }
+      if (mappedInput.wasPressed(B::Left)) {
+        stepDay(-1);
+        return;
+      }
+      if (mappedInput.wasPressed(B::Right)) {
+        stepDay(+1);
+        return;
+      }
+      if (mappedInput.wasPressed(B::Up) || mappedInput.wasPressed(B::PageBack)) {
+        openWeek(deskleaf::plan::addDays(weekMonday, -7), weekDay, true);
+        return;
+      }
+      if (mappedInput.wasPressed(B::Down) || mappedInput.wasPressed(B::PageForward)) {
+        openWeek(deskleaf::plan::addDays(weekMonday, 7), weekDay, false);
+        return;
       }
       break;
     }
     case State::FAILED:
       if (mappedInput.wasPressed(B::Back) || tapped) {
-        // With an overview loaded, a failed day goes back to it instead of leaving.
+        // With an overview loaded, a failed week goes back to it instead of leaving.
         if (dayCount > 0) {
           state = State::OVERVIEW;
           requestUpdate();
@@ -284,7 +444,7 @@ void PlanActivity::loop() {
       }
       if (mappedInput.wasPressed(B::Confirm) && configOk) {
         state = State::LOADING;
-        pending = dayCount > 0 ? Pending::DAY : Pending::OVERVIEW;
+        pending = lastJob == Pending::WEEK && dayCount > 0 ? Pending::WEEK : Pending::OVERVIEW;
         requestUpdate();
       }
       break;
@@ -332,6 +492,38 @@ int PlanActivity::dayAt(const Grid& g, const int px, const int py) const {
   return -1;
 }
 
+int PlanActivity::WeekLayout::minuteY(const int m) const {
+  return gridY + (std::clamp(m, BAR_FROM, BAR_TO) - BAR_FROM) * gridH / (BAR_TO - BAR_FROM);
+}
+
+PlanActivity::WeekLayout PlanActivity::weekLayout(const Week& week) const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pad = metrics.contentSidePadding / 2;
+  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  WeekLayout l{};
+  l.x = pad;
+  l.gutter = renderer.getTextWidth(SMALL_FONT_ID, "20") + 6;
+  const int w = renderer.getScreenWidth() - 2 * pad - l.gutter;
+  // Five weekday columns, weekend columns half as wide (as in the overview).
+  l.weekdayW = w * 2 / 12;
+  l.weekendW = l.weekdayW / 2;
+  l.headY = metrics.topPadding + metrics.headerHeight + 2;
+  l.headH = smallH + 6;
+  l.allDayY = l.headY + l.headH;
+  bool anyAllDay = false;
+  for (const auto& d : week.days) {
+    for (const Entry& e : d) anyAllDay = anyAllDay || e.allDay;
+  }
+  l.allDayH = anyAllDay ? smallH + 6 : 0;
+  l.gridY = l.allDayY + l.allDayH + smallH / 2 + 2;
+  // Detail panel: date and time, two title lines, the place.
+  const int bottom = renderer.getScreenHeight() - metrics.buttonHintsHeight - 4;
+  l.detailY = bottom - (3 * lineH + smallH + 10);
+  l.gridH = std::max(1, l.detailY - smallH / 2 - 6 - l.gridY);
+  return l;
+}
+
 // ── Rendering ──────────────────────────────────────────────────────────────
 
 void PlanActivity::render(RenderLock&&) {
@@ -342,8 +534,8 @@ void PlanActivity::render(RenderLock&&) {
 
   if (state == State::OVERVIEW) {
     renderOverview();
-  } else if (state == State::DAY) {
-    renderDay();
+  } else if (state == State::WEEK) {
+    renderWeek();
   } else {
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, "Plan");
     const int lh = renderer.getLineHeight(UI_10_FONT_ID);
@@ -432,55 +624,162 @@ void PlanActivity::renderOverview() {
     }
   }
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "Tag", "<", ">");
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "Woche", "<", ">");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
-void PlanActivity::renderDay() {
+void PlanActivity::renderWeek() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
-  const int pageHeight = renderer.getScreenHeight();
-  const Day& d = days[selected];
-  char title[24];
-  snprintf(title, sizeof(title), "%s %d.%d.%.4s", WEEKDAYS[d.weekday % 7], dayOf(d.date), monthOf(d.date), d.date);
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title);
+  const Week* week = findWeek(weekMonday);
+  const std::string subtitle = weekRange(weekMonday);
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, "Plan", subtitle.c_str());
+  if (!week) return;
 
+  const WeekLayout l = weekLayout(*week);
+  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
+  const int right = l.colX(6) + l.colW(6);
+  const int gridBottom = l.minuteY(BAR_TO);
+  const Entry* chosen = weekEntry >= 0 && weekEntry < static_cast<int>(week->days[weekDay].size())
+                            ? &week->days[weekDay][weekEntry]
+                            : nullptr;
+
+  // Hour lines and labels, 13:00 darker (half-day split).
+  for (int h = BAR_FROM / 60; h <= BAR_TO / 60; ++h) {
+    const int y = l.minuteY(h * 60);
+    renderer.fillRectDither(l.x + l.gutter, y, right - l.x - l.gutter, 1, h * 60 == NOON ? DarkGray : LightGray);
+    char label[3];
+    snprintf(label, sizeof(label), "%02d", h);
+    renderer.drawText(SMALL_FONT_ID, l.x, y - smallH / 2, label);
+  }
+
+  for (int c = 0; c < 7; ++c) {
+    const int x = l.colX(c);
+    const int w = l.colW(c);
+    const std::string date = deskleaf::plan::addDays(weekMonday, c);
+    const auto& entries = week->days[c];
+
+    // Day header: "Mo 11", only the number when the column is too narrow.
+    char head[8];
+    snprintf(head, sizeof(head), "%s %d", WEEKDAYS[(c + 1) % 7], dayOf(date.c_str()));
+    const char* label = renderer.getTextWidth(SMALL_FONT_ID, head) + 4 <= w ? head : head + 3;
+    const bool isToday = date == today;
+    const bool sel = c == weekDay;
+    if (sel) renderer.fillRect(x, l.headY, w, l.headH, true);
+    const int tw = renderer.getTextWidth(SMALL_FONT_ID, label);
+    renderer.drawText(SMALL_FONT_ID, x + (w - tw) / 2, l.headY + 3, label, !sel);
+    if (isToday) renderer.drawLine(x + 2, l.headY + l.headH - 2, x + w - 3, l.headY + l.headH - 2, !sel);
+    renderer.drawLine(x, l.headY, x, gridBottom, true);
+
+    // All-day strip: the first all-day entry, "+" when there are more.
+    if (l.allDayH > 0) {
+      int count = 0;
+      const Entry* first = nullptr;
+      for (const Entry& e : entries) {
+        if (!e.allDay) continue;
+        if (!first) first = &e;
+        ++count;
+      }
+      if (first) {
+        const int ay = l.allDayY + 2;
+        const int ah = l.allDayH - 4;
+        renderer.fillRectDither(x + 2, ay, w - 3, ah, first->other ? LightGray : DarkGray);
+        renderer.fillRect(x + 3, ay + 1, w - 5, smallH, false);
+        std::string text = entryTitle(*first);
+        if (count > 1) text = "+" + std::to_string(count - 1) + " " + text;
+        const std::string cut = renderer.truncatedText(SMALL_FONT_ID, text.c_str(), w - 7);
+        renderer.drawText(SMALL_FONT_ID, x + 4, ay + 1, cut.c_str());
+        if (chosen && chosen->allDay && sel) renderer.drawRect(x + 1, ay - 1, w - 1, ah + 2, 2, true);
+      }
+    }
+
+    // Timeline blocks: partner time first, own entries on top of it.
+    for (const auto& b : deskleaf::plan::blocks(entries)) {
+      // Entries outside 07-20 h stay inside the grid, as thin blocks at its edges.
+      const int y0 = std::min(l.minuteY(b.from), gridBottom - 6);
+      const int y1 = std::max(l.minuteY(b.to), y0 + 6);
+      const int bx = x + 2;
+      const int bw = b.other ? w - 3 : w - 6;
+      const int bh = y1 - y0;
+      bool hasChosen = false;
+      for (const int i : b.items) hasChosen = hasChosen || (sel && &entries[i] == chosen);
+      if (b.other) {
+        renderer.fillRectDither(bx, y0, bw, bh, LightGray);
+        renderer.drawRect(bx, y0, bw, bh, 1, true);
+      } else {
+        renderer.fillRect(bx, y0, bw, bh, false);
+        bool allFree = true;
+        for (const int i : b.items) allFree = allFree && entries[i].free;
+        renderer.drawRect(bx, y0, bw, bh, allFree ? 1 : 2, true);
+      }
+      if (hasChosen) renderer.drawRect(bx - 1, y0 - 1, bw + 2, bh + 2, 3, true);
+
+      // Text per entry while it fits: start time, then up to two title lines.
+      const int tx = bx + 3;
+      const int textW = bw - 6;
+      int ty = y0 + 2;
+      for (const int i : b.items) {
+        if (textW < 8 || ty + smallH > y1) break;
+        const Entry& e = entries[i];
+        if (!b.other) {
+          const std::string t = renderer.truncatedText(SMALL_FONT_ID, clock(e.from).c_str(), textW);
+          renderer.drawText(SMALL_FONT_ID, tx, ty, t.c_str());
+          ty += smallH;
+        }
+        const std::string title = entryTitle(e);
+        const auto lines = renderer.wrappedText(SMALL_FONT_ID, title.c_str(), textW, b.other ? 1 : 2);
+        for (const auto& line : lines) {
+          if (ty + smallH > y1) break;
+          if (b.other)
+            renderer.fillRect(tx - 1, ty, renderer.getTextWidth(SMALL_FONT_ID, line.c_str()) + 2, smallH, false);
+          renderer.drawText(SMALL_FONT_ID, tx, ty, line.c_str());
+          ty += smallH;
+        }
+        ty += 2;
+      }
+    }
+  }
+  renderer.drawLine(right - 1, l.headY, right - 1, gridBottom, true);
+
+  // Detail panel for the selected entry, or the day's summary.
   const int left = metrics.contentSidePadding;
-  const int right = pageWidth - metrics.contentSidePadding;
-  const int bottom = pageHeight - metrics.buttonHintsHeight - 4;
-  const int lh = renderer.getLineHeight(UI_10_FONT_ID);
-  const int sh = renderer.getLineHeight(SMALL_FONT_ID);
-  const int timeW = renderer.getTextWidth(UI_10_FONT_ID, "00:00–00:00", EpdFontFamily::BOLD) + 12;
-  int y = metrics.topPadding + metrics.headerHeight + 10;
-
-  if (entries.empty()) {
-    renderer.drawText(UI_10_FONT_ID, left, y, d.holiday ? "Feiertag, keine Termine" : "Keine Termine");
+  const int width = pageWidth - 2 * metrics.contentSidePadding;
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  renderer.drawLine(l.x, l.detailY, pageWidth - l.x, l.detailY, true);
+  int y = l.detailY + 6;
+  const std::string selDate = deskleaf::plan::addDays(weekMonday, weekDay);
+  std::string line1 = shortDate(selDate.c_str(), (weekDay + 1) % 7);
+  if (chosen) {
+    line1 += " · ";
+    line1 += chosen->allDay ? "ganztägig" : clock(chosen->from) + "–" + clock(chosen->to);
+    if (chosen->free) line1 += " · frei";
+    if (chosen->other) line1 += " · Belegt";
   }
-  for (const Entry& e : entries) {
-    if (y + lh > bottom) {
-      renderer.drawText(SMALL_FONT_ID, left, y, "…");
-      break;
+  renderer.drawText(UI_10_FONT_ID, left, y, line1.c_str(), true, EpdFontFamily::BOLD);
+  y += lineH;
+  if (chosen) {
+    const std::string title = entryTitle(*chosen);
+    for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, title.c_str(), width, 2)) {
+      renderer.drawText(UI_10_FONT_ID, left, y, line.c_str());
+      y += lineH;
     }
-    const std::string when = e.allDay ? "ganztägig" : clock(e.from) + "–" + clock(e.to);
-    renderer.drawText(UI_10_FONT_ID, left, y, when.c_str(), true, EpdFontFamily::BOLD);
-    const std::string text = e.free ? "(frei) " + e.title : e.title;
-    const auto lines = renderer.wrappedText(UI_10_FONT_ID, text.c_str(), right - left - timeW, 2);
-    int ly = y;
-    for (const auto& line : lines) {
-      renderer.drawText(UI_10_FONT_ID, left + timeW, ly, line.c_str());
-      ly += lh;
+    if (!chosen->place.empty()) {
+      const std::string place = renderer.truncatedText(SMALL_FONT_ID, chosen->place.c_str(), width);
+      renderer.drawText(SMALL_FONT_ID, left, y, place.c_str());
     }
-    if (lines.empty()) ly += lh;
-    if (!e.place.empty() && ly + sh <= bottom) {
-      const std::string place = renderer.truncatedText(SMALL_FONT_ID, e.place.c_str(), right - left - timeW);
-      renderer.drawText(SMALL_FONT_ID, left + timeW, ly, place.c_str());
-      ly += sh;
+  } else {
+    const int n = static_cast<int>(week->days[weekDay].size());
+    std::string text;
+    const Day* d = overviewDay(selDate);
+    if (n == 0) {
+      text = d && d->holiday ? "Feiertag, frei" : "Keine Termine";
+    } else {
+      text = std::to_string(n) + (n == 1 ? " Termin" : " Termine") + " – Bestätigen blättert durch";
     }
-    y = ly + 8;
-    renderer.drawLine(left, y - 4, right, y - 4, true);
+    renderer.drawText(UI_10_FONT_ID, left, y, text.c_str());
   }
 
-  const auto labels = mappedInput.mapLabels("Übersicht", "Übersicht", "<", ">");
+  const auto labels = mappedInput.mapLabels("Übersicht", "Termin", "<", ">");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 

@@ -119,7 +119,7 @@ fetch first.
 ## Plan
 
 The **Plan** tile (after Heute) shows about three months of workload from a
-booking backend's `/plan` API, and one day's entries on demand. It appears
+booking backend's `/plan` API, and a week as a timeline on demand. It appears
 only when `plan.json` exists in the SD root (where the web file manager can
 put it) or in `/.crosspoint`; the root file wins:
 
@@ -138,10 +138,19 @@ runs.
 - Overview: one row per week, weekends half as wide; each day shows a bar for
   07:00–20:00 with a tick at 13:00. All-day entries are dark, holidays light.
   Left/Right move a day, Up/Down or the page buttons a week.
-- Confirm or a tap opens the day list; Left/Right step through days, Back
+- Confirm or a tap opens that day's week: a 07–20 h timeline, Mo–Fr full
+  width, Sa/So half, 13:00 line darker. Own entries are white blocks with
+  start time and title, partner entries (`k`) grey, all-day entries a strip on
+  top. Overlapping entries of one kind share a block.
+- In the week, Left/Right move a day (across week ends), Up/Down or the page
+  buttons a week, Confirm steps through the day's entries (shown in the panel
+  below the grid), a tap selects the day or the entry under the finger; Back
   returns to the overview.
+- One request (`/plan/api/tage?von=&n=14`) brings two weeks: the one asked for
+  and the next, or the previous when stepping back. Up to eight weeks stay in
+  memory while Plan is open.
 - Wi-Fi: it joins a saved network by itself (a button press cancels), switches
-  the radio off after a minute without a fetch and on leaving; there is no
+  the radio off after five minutes without a fetch and on leaving; there is no
   network picker and no restart.
 
 ## Notes from the Brain

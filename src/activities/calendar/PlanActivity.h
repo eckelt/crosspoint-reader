@@ -8,7 +8,8 @@
 #include "activities/Activity.h"
 
 // Read-only planner view for a booking backend's /plan API: a quarter of
-// workload at a glance, and one day's entries on demand. Fork-only feature.
+// workload at a glance, and a week as a 07-20 h timeline on demand (two weeks
+// per request, kept while the view is open). Fork-only feature.
 //
 // Deskleaf builds only. The Home tile (after "Heute") appears only when
 // plan.json exists in the SD root or in /.crosspoint (the web file manager
@@ -17,13 +18,13 @@
 // clientId/clientSecret are a Cloudflare Access service token, sent as
 // CF-Access-Client-Id / CF-Access-Client-Secret headers (starting origin only).
 // It joins a saved network by itself (a button press cancels), switches the
-// radio off after a minute without a fetch and on exit, and never restarts.
+// radio off after five minutes without a fetch and on exit, and never restarts.
 // The token sits in plain text on the SD card, and like the other network
 // features the TLS certificate is not verified (setInsecure).
 //
 // Endpoints (JSON):
 //   GET /plan/api/auslastung?tage=N -> {"heute","tage":[{"d","w","f","g","b":[[from,to],...]}]}
-//   GET /plan/api/tag?d=YYYY-MM-DD  -> {"d","termine":[{"von","bis","t","o","g","frei"}]}
+//   GET /plan/api/tage?von=YYYY-MM-DD&n=14 -> {"tage":[{"d","termine":[{"von","bis","t","o","g","frei","k"}]}]}
 class PlanActivity final : public Activity {
  public:
   // The config file in use, or nullptr when there is none.
@@ -44,11 +45,12 @@ class PlanActivity final : public Activity {
   static constexpr int MAX_DAYS = deskleaf::plan::MAX_DAYS;
 
  private:
-  enum class State { LOADING, OVERVIEW, DAY, FAILED };
-  enum class Pending { NONE, OVERVIEW, DAY };
+  enum class State { LOADING, OVERVIEW, WEEK, FAILED };
+  enum class Pending { NONE, OVERVIEW, WEEK };
 
   State state = State::LOADING;
   Pending pending = Pending::NONE;
+  Pending lastJob = Pending::NONE;  // for "Nochmal"
   std::string error;
 
   std::string baseUrl;
@@ -63,14 +65,30 @@ class PlanActivity final : public Activity {
   int firstCell = 0;  // grid cell of days[0]; cell 0 is the Monday on or before it
   int selected = 0;   // index into days
 
-  std::vector<Entry> entries;
+  // Week view. Fetched weeks stay cached (oldest dropped first).
+  struct Week {
+    std::string monday;
+    std::array<std::vector<Entry>, 7> days;
+  };
+  static constexpr int MAX_WEEKS = 8;
+  std::vector<Week> weeks;
+  std::string weekMonday;
+  int weekDay = 0;        // 0 = Monday
+  int weekEntry = -1;     // index into that day's entries, -1 = none
+  std::string fetchFrom;  // first day of the pending two-week fetch
 
   bool loadConfig();
   bool ensureOnline();
   bool fetch(const std::string& path, std::string& body);
   void loadOverview();
-  void loadDay();
+  void loadWeek();
   void moveSelection(int delta);
+  const Week* findWeek(const std::string& monday) const;
+  const Day* overviewDay(const std::string& date) const;
+  void openWeek(const std::string& monday, int day, bool backward);
+  void stepDay(int delta);
+  void tapWeek(int px, int py);
+  void leaveWeek();
 
   struct Grid {
     int x, y, w, h;  // grid area
@@ -83,6 +101,15 @@ class PlanActivity final : public Activity {
   bool cellRect(const Grid& g, int dayIndex, int& x, int& y, int& w, int& h) const;
   int dayAt(const Grid& g, int px, int py) const;
 
+  struct WeekLayout {
+    int x, gutter, weekdayW, weekendW;
+    int headY, headH, allDayY, allDayH, gridY, gridH, detailY;
+    int colX(int i) const { return x + gutter + (i < 5 ? i * weekdayW : 5 * weekdayW + (i - 5) * weekendW); }
+    int colW(int i) const { return i < 5 ? weekdayW : weekendW; }
+    int minuteY(int m) const;
+  };
+  WeekLayout weekLayout(const Week& week) const;
+
   void renderOverview();
-  void renderDay();
+  void renderWeek();
 };
