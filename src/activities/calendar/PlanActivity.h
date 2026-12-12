@@ -33,6 +33,7 @@ class PlanActivity final : public Activity {
   void render(RenderLock&&) override;
   // In the week a swipe up from the bottom edge opens this week instead of going home.
   bool handleHomeGesture() override;
+  void goThisWeek();
   bool preventAutoSleep() override { return state == State::LOADING || syncing; }
 
   using Day = deskleaf::plan::Day;

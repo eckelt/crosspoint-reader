@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include <BoardConfig.h>
+
 #include "activities/ActivityManager.h"
 #include "activities/calendar/PlanActivity.h"
 #include "components/UITheme.h"
@@ -217,10 +219,16 @@ void CalendarActivity::step(const int direction) {
   show();
 }
 
-bool CalendarActivity::handleHomeGesture() {
-  if (view != View::Day) return false;  // an open event: the gesture goes home as usual
+void CalendarActivity::goToday() {
   cursor = today;
   show();
+}
+
+// Boards without a home key deliver the bottom-edge swipe as the home gesture:
+// in the day view it returns to today. A home key's tap still goes home.
+bool CalendarActivity::handleHomeGesture() {
+  if (BoardConfig::hasHomeKey() || view != View::Day) return false;
+  goToday();
   return true;
 }
 
@@ -353,8 +361,9 @@ void CalendarActivity::loop() {
     }
     return;
   }
+  // Back zooms out: the day's week, then the quarter, then home.
   if (mappedInput.wasReleased(Button::Back) || mappedInput.wasBackGesture()) {
-    onGoHome();
+    cycleView();
     return;
   }
   if (mappedInput.wasLongPressed(Button::Confirm, kSyncLongPressMs)) {
@@ -380,7 +389,7 @@ void CalendarActivity::loop() {
   // Up from the bottom edge: back to today (on boards with a home key; the
   // others deliver it as the home gesture, see handleHomeGesture).
   if (mappedInput.wasReaderMenuSwipeUp()) {
-    handleHomeGesture();
+    goToday();
     return;
   }
   const auto swipe = mappedInput.wasSwipe();

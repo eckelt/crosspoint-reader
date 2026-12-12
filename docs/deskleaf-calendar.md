@@ -18,8 +18,9 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   swipes page days. Confirm ("Woche") or a tap on the header opens the shown
   day's week, and in the week a tap on a day's head opens that day here: the
   position stays. A swipe up from the bottom edge returns to today (in the
-  week: this week) instead of going home. Back zooms out from the week to the
-  quarter and from there home. A long press on Confirm or a long touch syncs. A tap on an event
+  week: this week) instead of going home; a home key's tap still goes home.
+  Back (button or the left-edge gesture) zooms out: day → week → quarter →
+  home. A long press on Confirm or a long touch syncs. A tap on an event
   in the day view opens a popup card over the faded day (when, calendar,
   title, icon chips, place, organizer, notes preview; as tall as its
   content). A tap on the card or Confirm opens the detail page with its own

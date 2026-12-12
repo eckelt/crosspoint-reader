@@ -37,6 +37,7 @@ class CalendarActivity final : public Activity {
   bool bypassesQuickResume() const override { return true; }
   // A swipe up from the bottom edge returns to today instead of going home.
   bool handleHomeGesture() override;
+  void goToday();
 
  private:
   enum class View : uint8_t { Day, Popup, Detail, Note };

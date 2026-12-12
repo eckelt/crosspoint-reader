@@ -2,6 +2,7 @@
 
 #if DESKLEAF_CALENDAR
 
+#include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
 
@@ -100,9 +101,16 @@ std::string entryTitle(const deskleaf::plan::Entry& e) {
 
 std::string PlanActivity::startDate;
 
-bool PlanActivity::handleHomeGesture() {
-  if (state != State::WEEK || today.empty()) return false;
+void PlanActivity::goThisWeek() {
+  if (today.empty()) return;
   openWeek(deskleaf::plan::mondayOf(today), (deskleaf::plan::weekdayOf(today) + 6) % 7);
+}
+
+// As in the day view: the bottom-edge swipe (boards without a home key) opens
+// this week; a home key's tap still goes home.
+bool PlanActivity::handleHomeGesture() {
+  if (BoardConfig::hasHomeKey() || state != State::WEEK || today.empty()) return false;
+  goThisWeek();
   return true;
 }
 
@@ -360,7 +368,7 @@ void PlanActivity::loop() {
 
   switch (state) {
     case State::OVERVIEW: {
-      if (mappedInput.wasPressed(B::Back)) {
+      if (mappedInput.wasPressed(B::Back) || mappedInput.wasBackGesture()) {
         finish();
         return;
       }
@@ -377,7 +385,7 @@ void PlanActivity::loop() {
     }
     case State::WEEK: {
       if (mappedInput.wasReaderMenuSwipeUp()) {  // home-key boards: the bottom-edge swipe
-        handleHomeGesture();
+        goThisWeek();
         return;
       }
       if (weekEntry >= 0) {
@@ -393,7 +401,7 @@ void PlanActivity::loop() {
           openEventDetail();
           return;
         }
-        if (tapped || mappedInput.wasPressed(B::Back)) {
+        if (tapped || mappedInput.wasPressed(B::Back) || mappedInput.wasBackGesture()) {
           {
             RenderLock lock(*this);
             weekEntry = -1;
@@ -402,7 +410,7 @@ void PlanActivity::loop() {
           return;
         }
       }
-      if (mappedInput.wasPressed(B::Back)) {
+      if (mappedInput.wasPressed(B::Back) || mappedInput.wasBackGesture()) {
         // Back closes the entry card first, then returns to the overview.
         if (weekEntry >= 0) {
           {
@@ -451,7 +459,7 @@ void PlanActivity::loop() {
       break;
     }
     case State::FAILED:
-      if (mappedInput.wasPressed(B::Back) || tapped) {
+      if (mappedInput.wasPressed(B::Back) || mappedInput.wasBackGesture() || tapped) {
         // With an overview loaded, a failed week goes back to it instead of leaving.
         if (dayCount > 0) {
           state = State::OVERVIEW;
