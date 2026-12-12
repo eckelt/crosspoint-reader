@@ -964,16 +964,16 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   }
   y += lh + 2;
 
-  // Who, then where when it happens on site.
-  const std::string who = whoLine(e);
-  if (!who.empty()) {
-    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, true);
-    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size())) * lh;
-  }
+  // Where when it happens on site, then who.
   const std::string place = e.isOnSite() ? e.displayLocation() : std::string();
   if (!place.empty()) {
     if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, true);
     y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size())) * lh;
+  }
+  const std::string who = whoLine(e);
+  if (!who.empty()) {
+    if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, true);
+    y += static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size())) * lh;
   }
   const std::string notes = plainNotes(e.notes);
   if (!notes.empty()) {
