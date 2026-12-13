@@ -244,6 +244,15 @@ static void testAttendeesLine() {
   CHECK(g[0].people[1].guest && g[0].people[1].addresses == 2 && !g[0].people[0].guest);
   CHECK(g[1].people[1].name == "Seb" && g[1].people[1].addresses == 2 && !g[1].people[1].guest);
   CHECK(attendeesLine({"Lisa\x1fLotto24\x1f" "e"}) == "Lotto24: Lisa (ext)");
+  // Freelancers, one company each: one group "Weitere" with the company in brackets.
+  const auto f = foldSingleCompanies(groupAttendees(
+      {"Paul", "Jannik\x1f" "B310", "Benedikt\x1fHW", "Malte\x1fHW", "Luis\x1fLoopwize\x1f" "e"}));
+  CHECK(f.size() == 2 && f[0].company == "HW" && f[1].company.empty() && f[1].people.size() == 3);
+  CHECK(f[1].people[0].name == "Jannik (B310)" && f[1].people[1].name == "Luis (Loopwize)" && f[1].people[1].guest);
+  CHECK(f[1].people[2].name == "Paul");
+  // A single one-person company keeps its heading.
+  const auto k = foldSingleCompanies(groupAttendees({"Jannik\x1f" "B310", "Malte\x1fHW", "Kai\x1fHW"}));
+  CHECK(k.size() == 2 && k[0].company == "B310");
 }
 
 static void testDates() {

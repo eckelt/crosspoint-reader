@@ -823,6 +823,29 @@ std::vector<AttendeeGroup> groupAttendees(const std::vector<std::string>& attend
   return groups;
 }
 
+std::vector<AttendeeGroup> foldSingleCompanies(std::vector<AttendeeGroup> groups) {
+  const auto single = [](const AttendeeGroup& g) { return !g.company.empty() && g.people.size() == 1; };
+  if (std::count_if(groups.begin(), groups.end(), single) < 2) return groups;
+  AttendeeGroup rest;
+  std::vector<AttendeeGroup> out;
+  for (AttendeeGroup& g : groups) {
+    if (single(g)) {
+      Attendee p = g.people.front();
+      p.name += " (" + g.company + ")";
+      rest.people.push_back(std::move(p));
+    } else if (!g.company.empty()) {
+      out.push_back(std::move(g));
+    }
+  }
+  for (AttendeeGroup& g : groups) {
+    if (g.company.empty()) {
+      for (Attendee& p : g.people) rest.people.push_back(std::move(p));
+    }
+  }
+  out.push_back(std::move(rest));
+  return out;
+}
+
 std::string attendeesLine(const std::vector<std::string>& attendees) {
   std::string out;
   for (const AttendeeGroup& g : groupAttendees(attendees)) {

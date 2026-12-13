@@ -129,6 +129,9 @@ struct AttendeeGroup {
   std::vector<Attendee> people;
 };
 std::vector<AttendeeGroup> groupAttendees(const std::vector<std::string>& attendees);
+// Companies of one person each, when there are two or more, go into the
+// group without a company as "Name (Firma)", ahead of the people there.
+std::vector<AttendeeGroup> foldSingleCompanies(std::vector<AttendeeGroup> groups);
 // The groups on one line: "Lotto24: Anna, Max (ext) · Paul".
 std::string attendeesLine(const std::vector<std::string>& attendees);
 

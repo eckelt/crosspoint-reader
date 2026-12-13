@@ -870,7 +870,7 @@ int drawAttendeeColumns(const GfxRenderer& r, const std::vector<std::string>& at
   }
   y += smallH + 2;
   int shown = 0;
-  const auto groups = groupAttendees(attendees);
+  const auto groups = foldSingleCompanies(groupAttendees(attendees));
   for (size_t gi = 0; gi < groups.size(); ++gi) {
     const AttendeeGroup& g = groups[gi];
     y += gi ? 10 : 4;  // the gap separates the groups
