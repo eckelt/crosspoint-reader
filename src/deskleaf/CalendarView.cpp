@@ -939,7 +939,17 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
               const bool draw, std::vector<TextBox>* boxes = nullptr) {
   constexpr bool ink = true;
   const auto mark = [&](int bx, int by, int bw, int bh) {
-    if (boxes) boxes->push_back({bx, by, bw, bh});
+    if (boxes && bw > 0) boxes->push_back({bx, by, bw, bh});
+  };
+  // One box per wrapped line, as wide as its text: the light hugs the words.
+  const auto markLines = [&](int font, const std::string& text, int maxLines, int top, EpdFontFamily::Style style) {
+    if (!boxes) return;
+    const int h = r.getLineHeight(font);
+    int ly = top;
+    for (const std::string& line : r.wrappedText(font, text.c_str(), w, maxLines, style)) {
+      mark(x, ly, std::min(w, r.getTextWidth(font, line.c_str(), style)), h);
+      ly += h;
+    }
   };
   const int titleH = r.getLineHeight(UI_12_FONT_ID);
   const int lh = r.getLineHeight(UI_10_FONT_ID);
@@ -947,7 +957,7 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   const int titleLines =
       std::max(1, static_cast<int>(r.wrappedText(UI_12_FONT_ID, e.subject.c_str(), w, 3, EpdFontFamily::BOLD).size()));
   if (draw) drawLines(r, UI_12_FONT_ID, x, y, w, e.subject, 3, bottom, ink, EpdFontFamily::BOLD);
-  mark(x, y, titleLines > 1 ? w : r.getTextWidth(UI_12_FONT_ID, e.subject.c_str(), EpdFontFamily::BOLD), titleLines * titleH);
+  markLines(UI_12_FONT_ID, e.subject, 3, y, EpdFontFamily::BOLD);
   y += titleLines * titleH + 4;
 
   // When: the time bold, then duration and date.
@@ -980,14 +990,14 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   if (!place.empty()) {
     if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, ink);
     const int n = static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size()));
-    mark(x, y, n > 1 ? w : r.getTextWidth(UI_10_FONT_ID, place.c_str()), n * lh);
+    markLines(UI_10_FONT_ID, place, 2, y, EpdFontFamily::REGULAR);
     y += n * lh;
   }
   const std::string who = whoLine(e);
   if (!who.empty()) {
     if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, who, 2, bottom, ink);
     const int n = static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, who.c_str(), w, 2).size()));
-    mark(x, y, n > 1 ? w : r.getTextWidth(UI_10_FONT_ID, who.c_str()), n * lh);
+    markLines(UI_10_FONT_ID, who, 2, y, EpdFontFamily::REGULAR);
     y += n * lh;
   }
   const std::string notes = plainNotes(e.notes);
@@ -998,7 +1008,7 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
     const int shown = std::min(kPreviewLines, static_cast<int>(lines.size()));
     y += 6;
     if (draw) drawLines(r, SMALL_FONT_ID, x, y, w, notes, kPreviewLines, bottom, ink);
-    mark(x, y, shown > 1 ? w : r.getTextWidth(SMALL_FONT_ID, notes.c_str()), shown * smallH);
+    markLines(SMALL_FONT_ID, notes, kPreviewLines, y, EpdFontFamily::REGULAR);
     y += shown * smallH;
   }
 
@@ -1022,7 +1032,12 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
     }
   }
   const int chipsEnd = drawChips(r, chipsFor(e), x, y, w - rightW - 12, draw, ink);
-  mark(x, y, w, std::max(chipsEnd, y + rowH) - y);
+  int chipsW = 0;
+  for (const Chip& c : chipsFor(e)) {
+    chipsW += (chipsW ? 16 : 0) + (c.icon ? icons::kSize + 5 : 0) + r.getTextWidth(UI_10_FONT_ID, c.label.c_str());
+  }
+  mark(x, y, std::min(chipsW, w - rightW - 12), chipsEnd - y);
+  mark(x + w - rightW, y, rightW, rowH);
   return std::max(chipsEnd, y + rowH);
 }
 

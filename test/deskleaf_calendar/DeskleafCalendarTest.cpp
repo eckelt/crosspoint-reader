@@ -166,6 +166,12 @@ static void testOrganizer() {
   CHECK(e.organizerName() == "Olaf Tietze");
   e.organizer = "maximilian.keiff.external@lotto24.de";
   CHECK(e.organizerName() == "Maximilian Keiff External");
+  e.organizer = "mailto:c_6724f2d1a7f0202e9cc1c51e1ffa16d606@group.calendar.google.com";
+  CHECK(e.organizerName().empty());
+  e.organizer = "mailto:Olaf.Tietze@lotto24.de";
+  CHECK(e.organizerName() == "Olaf Tietze");
+  e.organizer = "max.muster2@example.com";
+  CHECK(e.organizerName() == "max.muster2@example.com");
   e.organizer = "A, B, C";
   CHECK(e.organizerName() == "A, B, C");
 }

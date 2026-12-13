@@ -154,11 +154,18 @@ bool CalEvent::isOnSite() const {
 std::string CalEvent::organizerName() const {
   std::string name = normalizeHashText(organizer);
   if (name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
+  if (name.size() > 7 && (name.compare(0, 7, "mailto:") == 0 || name.compare(0, 7, "MAILTO:") == 0)) name.erase(0, 7);
   const size_t at = name.find('@');
   if (at != std::string::npos && name.find(' ') == std::string::npos) {
-    // "Olaf.Tietze@lotto24.de" reads as "Olaf Tietze"; "chefin@example.com" stays.
+    // A shared calendar organizes (Google group or resource): no person to name.
+    const std::string domain = name.substr(at + 1);
+    if (domain.size() >= 19 && domain.compare(domain.size() - 19, 19, "calendar.google.com") == 0) return std::string();
+    // "Olaf.Tietze@lotto24.de" reads as "Olaf Tietze"; "chefin@example.com" and
+    // addresses with digits stay as they are.
     const std::string local = name.substr(0, at);
-    if (local.find_first_of("._") == std::string::npos) return name;
+    if (local.find_first_of("._") == std::string::npos || local.find_first_of("0123456789") != std::string::npos) {
+      return name;
+    }
     std::string out;
     bool start = true;
     for (const char c : local) {
