@@ -205,9 +205,12 @@ std::string withoutGuestMark(std::string name) {
   };
   trimRight(name);
   for (const char* w : kWords) {
-    const std::string word(w);
+    const std::string guestWord(w);
     for (const char* wrap : {"()", "[]", ""}) {
-      const std::string tail = wrap[0] ? std::string(1, wrap[0]) + word + wrap[1] : word;
+      std::string tail;
+      if (wrap[0]) tail.push_back(wrap[0]);
+      tail += guestWord;
+      if (wrap[0]) tail.push_back(wrap[1]);
       const std::string low = lowerOf(name);
       if (low.size() <= tail.size() + 1 || low.compare(low.size() - tail.size(), tail.size(), tail) != 0) continue;
       if (low[low.size() - tail.size() - 1] != ' ') continue;
