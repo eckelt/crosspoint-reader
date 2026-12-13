@@ -752,7 +752,8 @@ void PlanActivity::renderWeek() {
     } else {
       snprintf(head, sizeof(head), "Sa/So");
     }
-    // Like the calendar: bold heads, the selected one a black pill.
+    // Like the calendar: bold heads, today a black pill (a touch screen
+    // needs no cursor).
     int headFont = UI_10_FONT_ID;
     EpdFontFamily::Style headStyle = EpdFontFamily::BOLD;
     if (renderer.getTextWidth(headFont, head, headStyle) + 6 > w) {
@@ -762,11 +763,10 @@ void PlanActivity::renderWeek() {
     const char* label = c < 5 && renderer.getTextWidth(headFont, head, headStyle) + 4 > w ? head + 3 : head;
     bool isToday = false;
     for (int d = c; d <= lastDay; ++d) isToday = isToday || deskleaf::plan::addDays(weekMonday, d) == today;
-    if (selCol) renderer.fillRoundedRect(x + 1, l.headY, w - 2, l.headH, 4, Color::Black);
+    if (isToday) renderer.fillRoundedRect(x + 1, l.headY, w - 2, l.headH, 4, Color::Black);
     const int tw = renderer.getTextWidth(headFont, label, headStyle);
     const int ty0 = l.headY + (l.headH - renderer.getLineHeight(headFont)) / 2;
-    renderer.drawText(headFont, x + (w - tw) / 2, ty0, label, !selCol, headStyle);
-    if (isToday) renderer.drawLine(x + 4, l.headY + l.headH - 3, x + w - 5, l.headY + l.headH - 3, 2, !selCol);
+    renderer.drawText(headFont, x + (w - tw) / 2, ty0, label, !isToday, headStyle);
 
     // All-day strip: the column's first all-day entry, "+" when there are more.
     if (l.allDayH > 0) {
