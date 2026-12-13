@@ -628,15 +628,16 @@ void PlanActivity::renderOverview() {
     const Day& d = days[i];
     const bool weekend = d.weekday == 0 || d.weekday == 6;
     const bool isToday = today == d.date;
-    const auto numStyle = isToday ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const auto numStyle = isToday || dayOf(d.date) == 1 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
     // Today inverted: a black rounded cell with a white number; the strip stays as it is.
     if (isToday) renderer.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, 4, Color::Black);
 
     // Month name upright in the strip before the month's first shown day.
     if (startsMonth(i)) {
       const char* name = MONTHS[monthOf(d.date) - 1];
-      const int tw = renderer.getTextWidth(SMALL_FONT_ID, name);
-      renderer.drawTextRotated90CW(SMALL_FONT_ID, x - MONTH_STRIP + (MONTH_STRIP - smallH) / 2, y + (h + tw) / 2, name);
+      const int tw = renderer.getTextWidth(SMALL_FONT_ID, name, EpdFontFamily::BOLD);
+      renderer.drawTextRotated90CW(SMALL_FONT_ID, x - MONTH_STRIP + (MONTH_STRIP - smallH) / 2, y + (h + tw) / 2, name,
+                                   true, EpdFontFamily::BOLD);
     }
 
     char num[3];
