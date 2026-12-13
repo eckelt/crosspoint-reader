@@ -151,7 +151,8 @@ bool CalEvent::isOnSite() const {
   return !hasAny(loc, {"online", "zoom", "webex", "whereby", "jitsi", "facetime", "skype", "teams", "meet"});
 }
 
-std::string CalEvent::organizerName() const {
+namespace {
+std::string organizerNameOf(const std::string& organizer) {
   std::string name = normalizeHashText(organizer);
   if (name.size() >= 2 && name.front() == '"' && name.back() == '"') name = name.substr(1, name.size() - 2);
   if (name.size() > 7 && (name.compare(0, 7, "mailto:") == 0 || name.compare(0, 7, "MAILTO:") == 0)) name.erase(0, 7);
@@ -190,6 +191,36 @@ std::string CalEvent::organizerName() const {
   if (last.empty() || first.empty()) return name;
   return first + " " + last;
 }
+
+// "Marc Herbrechter Extern", "Finn Linde [External]", "Lisa (Gast)": the guest
+// word says nothing about who organizes.
+std::string withoutGuestMark(std::string name) {
+  static const char* const kWords[] = {"external", "extern", "ext", "guest", "gast"};
+  const auto lowerOf = [](std::string t) {
+    for (char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return t;
+  };
+  const auto trimRight = [](std::string& t) {
+    while (!t.empty() && (t.back() == ' ' || t.back() == '-')) t.pop_back();
+  };
+  trimRight(name);
+  for (const char* w : kWords) {
+    const std::string word(w);
+    for (const char* wrap : {"()", "[]", ""}) {
+      const std::string tail = wrap[0] ? std::string(1, wrap[0]) + word + wrap[1] : word;
+      const std::string low = lowerOf(name);
+      if (low.size() <= tail.size() + 1 || low.compare(low.size() - tail.size(), tail.size(), tail) != 0) continue;
+      if (low[low.size() - tail.size() - 1] != ' ') continue;
+      name.erase(name.size() - tail.size());
+      trimRight(name);
+      return name;
+    }
+  }
+  return name;
+}
+}  // namespace
+
+std::string CalEvent::organizerName() const { return withoutGuestMark(organizerNameOf(organizer)); }
 
 std::string CalEvent::displayLocation() const {
   std::string l = location;

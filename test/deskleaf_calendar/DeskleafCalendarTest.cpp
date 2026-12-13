@@ -183,7 +183,15 @@ static void testOrganizer() {
   e.organizer = "Olaf.Tietze@lotto24.de";
   CHECK(e.organizerName() == "Olaf Tietze");
   e.organizer = "maximilian.keiff.external@lotto24.de";
-  CHECK(e.organizerName() == "Maximilian Keiff External");
+  CHECK(e.organizerName() == "Maximilian Keiff");
+  e.organizer = "Marc.Herbrechter.Extern@signal-iduna.de";
+  CHECK(e.organizerName() == "Marc Herbrechter");
+  e.organizer = "Finn Linde [External]";
+  CHECK(e.organizerName() == "Finn Linde");
+  e.organizer = "Lisa Berg (Extern)";
+  CHECK(e.organizerName() == "Lisa Berg");
+  e.organizer = "Externbrink, Kai";
+  CHECK(e.organizerName() == "Kai Externbrink");
   e.organizer = "mailto:c_6724f2d1a7f0202e9cc1c51e1ffa16d606@group.calendar.google.com";
   CHECK(e.organizerName().empty());
   e.organizer = "mailto:Olaf.Tietze@lotto24.de";
