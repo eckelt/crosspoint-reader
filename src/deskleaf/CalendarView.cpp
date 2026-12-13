@@ -1012,32 +1012,21 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
     y += shown * smallH;
   }
 
-  // Footer: the icons with their labels left, the calendar and "Details" right.
+  // Footer: the icons with their labels left, the calendar right; tapping
+  // the card opens the details. Labels, no light behind them.
   y += 10;
   if (draw) r.drawLine(x, y, x + w, y, ink);
   y += 8;
-  const char* more = "Details \xE2\x80\xBA";
-  const int moreW = r.getTextWidth(UI_10_FONT_ID, more);
   const int tagW = e.calendar.empty() ? 0 : r.getTextWidth(SMALL_FONT_ID, e.calendar.c_str(), EpdFontFamily::BOLD) + 14;
-  const int rightW = moreW + (tagW ? tagW + 10 : 0);
+  const int rightW = tagW;
   const int rowH = std::max(icons::kSize, lh);
-  if (draw) {
-    const int mx = x + w - moreW;
-    r.drawText(UI_10_FONT_ID, mx, y + (rowH - lh) / 2, more, ink);
-    if (tagW) {
-      const int tx = mx - 10 - tagW;
-      const int ty = y + (rowH - smallH - 4) / 2;
-      r.drawRoundedRect(tx, ty, tagW, smallH + 4, 1, 8, ink);
-      r.drawText(SMALL_FONT_ID, tx + 7, ty + 2, e.calendar.c_str(), ink, EpdFontFamily::BOLD);
-    }
+  if (draw && tagW) {
+    const int tx = x + w - tagW;
+    const int ty = y + (rowH - smallH - 4) / 2;
+    r.drawRoundedRect(tx, ty, tagW, smallH + 4, 1, 8, ink);
+    r.drawText(SMALL_FONT_ID, tx + 7, ty + 2, e.calendar.c_str(), ink, EpdFontFamily::BOLD);
   }
   const int chipsEnd = drawChips(r, chipsFor(e), x, y, w - rightW - 12, draw, ink);
-  int chipsW = 0;
-  for (const Chip& c : chipsFor(e)) {
-    chipsW += (chipsW ? 16 : 0) + (c.icon ? icons::kSize + 5 : 0) + r.getTextWidth(UI_10_FONT_ID, c.label.c_str());
-  }
-  mark(x, y, std::min(chipsW, w - rightW - 12), chipsEnd - y);
-  mark(x + w - rightW, y, rightW, rowH);
   return std::max(chipsEnd, y + rowH);
 }
 
@@ -1063,7 +1052,7 @@ void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const
               const int edge, const int inner, const std::vector<TextBox>& clear) {
   constexpr int kFade = 20;   // from the rim inwards the dots thin out over this distance
   constexpr int kClear = 10;  // and around words and paragraphs over this one
-  constexpr int kMax = 16;    // the distance table covers the corner radius and kClear
+  constexpr int kMax = 20;    // the distance table covers the corner radius and kClear + kRound
   // Integer distances, so no square root per pixel (the C3 has no FPU).
   static uint8_t dist[kMax][kMax];
   static bool ready = false;
@@ -1080,7 +1069,7 @@ void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const
     const int dy = std::min(py - y, y + h - 1 - py);
     row.clear();
     for (const TextBox& b : clear) {
-      if (py > b.y - kClear && py < b.y + b.h + kClear) row.push_back(&b);
+      if (py > b.y - kClear - 2 && py < b.y + b.h + kClear + 2) row.push_back(&b);
     }
     for (int px = x; px < x + w; ++px) {
       const int dx = std::min(px - x, x + w - 1 - px);
@@ -1092,12 +1081,19 @@ void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const
       }
       int level = d >= kFade ? inner : inner + (edge - inner) * (kFade - d) / kFade;
       if (level <= 0) continue;
+      // The light is a rounded box 2 px around the text (corner radius
+      // kRound): the distance to the box shrunk by kInset, less kRound.
+      constexpr int kRound = 6;
+      constexpr int kInset = kRound - 2;
       int near = kClear;
       for (const TextBox* b : row) {
-        const int ox = std::max({b->x - px, 0, px - (b->x + b->w - 1)});
-        if (ox >= kClear) continue;
-        const int oy = std::max({b->y - py, 0, py - (b->y + b->h - 1)});
-        near = std::min(near, static_cast<int>(dist[ox][oy]));
+        const int inX = std::min(kInset, b->w / 2);
+        const int inY = std::min(kInset, b->h / 2);
+        const int ox = std::max({b->x + inX - px, 0, px - (b->x + b->w - 1 - inX)});
+        if (ox >= kClear + kRound) continue;
+        const int oy = std::max({b->y + inY - py, 0, py - (b->y + b->h - 1 - inY)});
+        if (oy >= kClear + kRound) continue;
+        near = std::min(near, std::max(0, static_cast<int>(dist[ox][oy]) - kRound));
         if (near == 0) break;
       }
       if (near < kClear) level = level * near / kClear;
