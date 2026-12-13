@@ -201,6 +201,30 @@ std::string CalEvent::displayLocation() const {
   return l;
 }
 
+std::string CalEvent::place() const {
+  const std::string loc = displayLocation();
+  std::string out;
+  size_t start = 0;
+  while (start <= loc.size()) {
+    size_t end = loc.find(';', start);
+    if (end == std::string::npos) end = loc.size();
+    std::string part = loc.substr(start, end - start);
+    start = end + 1;
+    const size_t a = part.find_first_not_of(" \t");
+    if (a == std::string::npos) continue;
+    part = part.substr(a, part.find_last_not_of(" \t") - a + 1);
+    const std::string low = lower(part);
+    if (low.find("://") != std::string::npos || looksLikePhone(part)) continue;
+    if (hasAny(low, {"online", "zoom", "webex", "whereby", "jitsi", "facetime", "skype", "teams", "google meet",
+                     "meet.google", "video", "telefon", "anruf", "phone"}) ||
+        hasWord(low, "call") || hasWord(low, "meet")) {
+      continue;
+    }
+    out += (out.empty() ? "" : ", ") + part;
+  }
+  return out;
+}
+
 int CalEvent::startMinutes() const { return parseHhMm(start); }
 
 int CalEvent::endMinutes() const {

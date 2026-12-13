@@ -329,8 +329,8 @@ void drawEventBox(const GfxRenderer& r, const CalEvent& e, const std::string& da
   if (!who.empty()) meta += "  ·  " + who;
   cy = drawLines(r, SMALL_FONT_ID, bx, cy, bw, meta, 1, maxY, textBlack);
 
-  const std::string loc = e.displayLocation();
-  if (!loc.empty() && loc.find("://") == std::string::npos) {
+  const std::string loc = e.place();
+  if (!loc.empty()) {
     cy = drawLines(r, SMALL_FONT_ID, bx, cy, bw, loc, 1, maxY, textBlack);
   }
 
@@ -986,7 +986,7 @@ int popupBody(const GfxRenderer& r, const CalEvent& e, const int x, int y, const
   y += lh + 2;
 
   // Where when it happens on site, then who.
-  const std::string place = e.isOnSite() ? e.displayLocation() : std::string();
+  const std::string place = e.place();
   if (!place.empty()) {
     if (draw) drawLines(r, UI_10_FONT_ID, x, y, w, place, 2, bottom, ink);
     const int n = static_cast<int>(std::max<size_t>(1, r.wrappedText(UI_10_FONT_ID, place.c_str(), w, 2).size()));
@@ -1211,7 +1211,7 @@ int drawDetail(const GfxRenderer& r, const CalEvent& e, const int bottom, const 
   if (firstNoteBlock >= 0) return more(drawNotes(r, blocks, firstNoteBlock, x, y, tw, notesBottom));
 
   y = drawChips(r, chipsFor(e), x, y, tw, true);
-  y = drawField(r, "Ort", e.isOnSite() ? e.displayLocation() : std::string(), x, y, tw, bottom, true);
+  y = drawField(r, "Ort", e.place(), x, y, tw, bottom, true);
   y = drawField(r, "Organisation", e.organizerName(), x, y, tw, bottom, true);
   if (e.attendees.size() > 3) {
     y = drawAttendeeColumns(r, e.attendees, e.numAttendees, x, y, tw, notesBottom);

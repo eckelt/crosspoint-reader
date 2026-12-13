@@ -152,6 +152,24 @@ static void testAttendees() {
   CHECK(events[1].attendees.empty() && events[1].numAttendees == 1);
 }
 
+static void testPlace() {
+  CalEvent e;
+  e.location = "https://zealnetwork.zoom.us/j/9915?pwd=x&from=addon; HAM - St. Pauli";
+  e.meetingPlatformRaw = "zoom";
+  CHECK(e.place() == "HAM - St. Pauli");
+  CHECK(!e.isOnSite());
+  e.location = "Microsoft Teams-Besprechung";
+  CHECK(e.place().empty());
+  e.location = "+49 40 123456";
+  CHECK(e.place().empty());
+  e.meetingPlatformRaw.clear();
+  e.location = "Büro Hamburg; Raum 4";
+  CHECK(e.place() == "Büro Hamburg, Raum 4");
+  CHECK(e.isOnSite());
+  e.location = "Meeting room Alster";
+  CHECK(e.place() == "Meeting room Alster");
+}
+
 static void testOrganizer() {
   CalEvent e;
   e.organizer = "Koschmieder, Thomas";
@@ -420,6 +438,7 @@ int main() {
   testMultiDay();
   testPlatforms();
   testOrganizer();
+  testPlace();
   testLocation();
   testLayout();
   testCascade();

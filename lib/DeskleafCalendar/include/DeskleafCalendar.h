@@ -51,6 +51,10 @@ struct CalEvent {
   std::string organizerName() const;
   // Location without the bridge's room prefixes ("DE-", "; " ...).
   std::string displayLocation() const;
+  // The physical place in the location, also next to a call service:
+  // "https://…zoom.us/…; HAM - St. Pauli" -> "HAM - St. Pauli". Parts that are
+  // links, call services or phone numbers drop out; empty when nothing is left.
+  std::string place() const;
   int startMinutes() const;  // minutes after local midnight, -1 if unparsable
   int endMinutes() const;    // falls back to start + 60
   std::string startDate() const { return start.size() >= 10 ? start.substr(0, 10) : std::string(); }
