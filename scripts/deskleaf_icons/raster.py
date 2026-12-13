@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rasterizes the SVGs next to this script to the 20x20 title-row icons and
 prints them as C arrays for src/deskleaf/EventIcons.h. Needs rsvg-convert and
-Pillow. teams/meet/ne.svg come from deskleaf-for-obsidian/resources, zoom.svg from the booking page (eckelt/booking)."""
+Pillow. Teams comes from teams_20px.py. meet/ne.svg come from deskleaf-for-obsidian/resources, zoom.svg from the booking page (eckelt/booking)."""
 import io
 import os
 import subprocess
@@ -12,7 +12,7 @@ N = 20
 HERE = os.path.dirname(os.path.abspath(__file__))
 # name -> (C name, size of the longer side inside the 20 px box)
 ICONS = {
-    'teams': ('kTeams', 18), 'meet': ('kMeet', 20), 'ne': ('kNE', 18), 'linkedin': ('kLinkedIn', 16),
+    'meet': ('kMeet', 20), 'ne': ('kNE', 18), 'linkedin': ('kLinkedIn', 16),
     'pin': ('kOnSite', 19), 'phone': ('kPhone', 17), 'series': ('kSeries', 18),
     'series_moved': ('kSeriesMoved', 18), 'attachment': ('kAttachment', 18),
     'zoom': ('kZoom', 18), 'webex': ('kWebex', 18), 'edit': ('kEdit', 18),
