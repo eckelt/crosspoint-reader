@@ -213,8 +213,8 @@ int drawNotes(const GfxRenderer& r, const std::vector<NoteBlock>& blocks, const 
 
 }  // namespace
 
-// Event fills, lighter than the renderer's grays so text stays crisp:
-// ordinary events 12.5 % dots, the family calendar 25 % (LightGray).
+// Event fills: own events 25 % (LightGray), the family calendar paler with
+// 12.5 % dots - as in the week and the quarter.
 void fillFaint(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
   r.fillRect(x, y, w, h, false);
   for (int yy = y + (y & 1); yy < y + h; yy += 2) {
@@ -230,10 +230,10 @@ void fillEventBox(const GfxRenderer& r, const int x, const int y, const int w, c
                   const bool family) {
   r.fillRoundedRect(x, y, w, h, radius, Color::DarkGray);
   if (family) {
-    r.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, radius - 1, Color::LightGray);
-  } else {
     r.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, radius - 1, Color::White);
     fillFaint(r, x + 2, y + 2, w - 4, h - 4);
+  } else {
+    r.fillRoundedRect(x + 1, y + 1, w - 2, h - 2, radius - 1, Color::LightGray);
   }
 }
 
@@ -497,10 +497,10 @@ void drawContinues(const GfxRenderer& r, const CalEvent& e, const std::string& d
   // Open bottom: the side rings run straight down, the fill reaches the edge.
   constexpr int kOpen = 6;
   const int oy = y + h - kOpen;
-  if (family) {
-    r.fillRectDither(x, oy, w, kOpen, Color::LightGray);
-  } else {
+  if (family || e.isCancelled) {
     fillFaint(r, x, oy, w, kOpen);
+  } else {
+    r.fillRectDither(x, oy, w, kOpen, Color::LightGray);
   }
   if (!e.isCancelled) {
     r.fillRectDither(x, oy, 1, kOpen, Color::DarkGray);
@@ -1114,7 +1114,10 @@ HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const i
     const bool family = e.calendar == kFamilyCalendar;
     std::vector<TextBox> text;
     popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, false, &text);
-    fadeFill(r, cardX, cardY, cardW, cardH, kRadius, family ? 4 : 8, 1, text);  // Ohana paler, as in the views
+    // The calendar's shade all over (own 25 %, Ohana 12.5 %, as in the
+    // views), white behind the text, fading back over 10 px.
+    const int shade = family ? 2 : 4;
+    fadeFill(r, cardX, cardY, cardW, cardH, kRadius, shade, shade, text);
   }
   popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, true);
   return HitBox{cardX, cardY, cardW, cardH, &e};
