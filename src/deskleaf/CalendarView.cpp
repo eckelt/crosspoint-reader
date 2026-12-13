@@ -1096,7 +1096,11 @@ void fadeFill(const GfxRenderer& r, const int x, const int y, const int w, const
         near = std::min(near, std::max(0, static_cast<int>(dist[ox][oy]) - kRound));
         if (near == 0) break;
       }
-      if (near < kClear) level = level * near / kClear;
+      // Never lighter than half the shade (12.5 % on own events).
+      if (near < kClear) {
+        const int floor = level / 2;
+        level = floor + (level - floor) * near / kClear;
+      }
       if (kBayer[py & 3][px & 3] < level) r.drawPixel(px, py);
     }
   }
@@ -1119,14 +1123,15 @@ HitBox drawPopup(const GfxRenderer& r, const CalEvent& e, const int top, const i
   const int cardY = top + (bottom - top - cardH) / 2;
   // No frame: round corners lifted by a shadow. The edge carries the
   // calendar's shade and fades to a pale gray under the text.
-  r.fillRoundedRect(cardX + 4, cardY + 4, cardW, cardH, kRadius, Color::Black);
+  // The shadow is 50 % gray.
+  r.fillRoundedRect(cardX + 4, cardY + 4, cardW, cardH, kRadius, Color::DarkGray);
   r.fillRoundedRect(cardX, cardY, cardW, cardH, kRadius, Color::White);
   if (!e.isCancelled) {
     const bool family = e.calendar == kFamilyCalendar;
     std::vector<TextBox> text;
     popupBody(r, e, cardX + kPad, cardY + kPad, innerW, cardY + cardH - kPad, false, &text);
     // The calendar's shade all over (own 25 %, Ohana 12.5 %, as in the
-    // views), white behind the text, fading back over 10 px.
+    // views), half of it behind the text, fading back over 10 px.
     const int shade = family ? 2 : 4;
     fadeFill(r, cardX, cardY, cardW, cardH, kRadius, shade, shade, text);
   }
