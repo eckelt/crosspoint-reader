@@ -636,7 +636,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   // no Wi-Fi visit.
   const auto photoDue = [&](const Date day) {
     const std::string iso = isoString(day);
-    if (!dayphoto::due(iso)) return false;
+    if (!dayphoto::due(iso, wifi == WifiFallback::Now)) return false;
     std::vector<CalEvent> events;
     loadRange(day, day, events);
     bool hasBars = false;
@@ -647,12 +647,14 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
     return feed::artWorthFetching(hasBars, iso);
   };
   bool newPhotoOnWifi = false;  // a new free-day photo: redraw even if the weeks did not change
+  bool photoTried = false;      // at most one try per sync, also when the user asked
   if (bridgeMissing && wifiDue && wifisync::configured()) {
     state.lastWifiEpoch = now;
     SyncStatus viaWifi = SyncStatus::BridgeNotFound;
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     state.lastWifiResult = -1;
     const bool photoWanted = photoDue(today);
+    photoTried = photoWanted;
     if (photoWanted) dayphoto::noteAttempt();  // before joining: no network in range counts too
     if (wifisync::join(shouldAbort, "weeks")) {
       // The Brain's notes first, before the weeks body takes memory; always when the user is looking.
@@ -712,7 +714,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   // A bridge that answered relays the Brain's notes itself (K frames).
   const bool bridgeAnswered = r.status == SyncStatus::NewPayload || r.status == SyncStatus::Unchanged;
   const bool hirnDue = wifi == WifiFallback::Now && !bridgeAnswered && hirn::due();
-  const bool photoWanted = photoDue(today);
+  const bool photoWanted = !photoTried && photoDue(today);
   if ((inboxWaiting || todosDue || hirnDue || photoWanted) && r.status != SyncStatus::Aborted &&
       wifisync::configured()) {
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);

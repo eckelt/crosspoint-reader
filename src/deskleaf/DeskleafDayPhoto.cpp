@@ -71,9 +71,10 @@ void settle(const std::string& today) {
 }
 }  // namespace
 
-bool due(const std::string& today) {
+bool due(const std::string& today, const bool userAsked) {
   feed::ArtInfo info;
   const std::string stored = readInfo(info) ? info.date : std::string();
+  if (userAsked) return stored != today;
   const Stamp s = readStamp();
   return feed::artVisitDue(stored, s.settled, today, s.at, static_cast<int64_t>(time(nullptr)));
 }

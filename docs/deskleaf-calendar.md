@@ -206,7 +206,8 @@ white. The device keeps `dayphoto.bmp`, `dayphoto.txt` (the info line) and
 `dayphoto-stamp.txt` (last try and a day the worker had none) in
 `/.crosspoint/deskleaf/`. A try counts before joining Wi-Fi, so a failed
 download or no network in range is retried after 3 hours; a 404 from the
-worker (no picture today) ends the tries for the day. The calendar shows the
+worker (no picture today) ends the tries for the day. A sync the user asked
+for (open calendar, long press) tries again at once. The calendar shows the
 photo only for the shown day or weekend that includes today, cropped to the
 free area, with the credit in its bottom right corner. A new photo redraws the
 calendar and the sleep screen.
