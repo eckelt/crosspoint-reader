@@ -631,7 +631,8 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   const bool bridgeMissing = r.status == SyncStatus::BridgeNotFound || r.status == SyncStatus::ConnectFailed;
   const bool wifiDue = wifi == WifiFallback::Now ||
                        (wifi == WifiFallback::Hourly && now - state.lastWifiEpoch >= kWifiFallbackIntervalSec);
-  // The free-day photo, once a day, and only while today could show it (stored
+  // The free-day photo, once a day (a sync the user started may try again,
+  // dayphoto::due), and only while today could show it (stored
   // weeks): no timed events, and all-day boxes or a holiday. Other days cost
   // no Wi-Fi visit.
   const auto photoDue = [&](const Date day) {

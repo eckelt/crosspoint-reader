@@ -132,9 +132,10 @@ bool artWorthFetching(bool hasBars, const std::string& isoDate);
 
 // A Wi-Fi visit for the picture: none stored for today, today not settled
 // (the worker said it has none) and the last try at least 3 h ago. The try
-// counts before joining, so no network in range costs one visit per 3 h.
+// counts before joining, so no network in range costs one visit per 3 h. A
+// sync the user started ignores the settled day and waits only 10 minutes.
 bool artVisitDue(const std::string& storedDate, const std::string& settledDate, const std::string& today,
-                 int64_t lastAttempt, int64_t now);
+                 int64_t lastAttempt, int64_t now, bool userAsked);
 
 // The part of an imgW x imgH picture shown in an areaW x areaH box: centred,
 // never scaled. Smaller than the box along any side where the picture is smaller.

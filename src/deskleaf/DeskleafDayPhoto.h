@@ -17,10 +17,10 @@ namespace deskleaf::dayphoto {
 constexpr int kWidth = 480;
 constexpr int kHeight = 640;
 
-// Worth a try during a Wi-Fi visit: no picture for `today`, the worker has not
-// said it has none today, and no try in the last hours. When the user asked
-// (open calendar, long press) only the stored picture counts.
-bool due(const std::string& today, bool userAsked = false);
+// Worth a try during a Wi-Fi visit (feed::artVisitDue): no picture for
+// `today`, and no try in the last 3 hours unless the worker had none today.
+// A sync the user started waits only 10 minutes and ignores the settled day.
+bool due(const std::string& today, bool userAsked);
 
 // Counts a try. Call before joining Wi-Fi, so no network in range counts too.
 void noteAttempt();

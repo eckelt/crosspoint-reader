@@ -309,9 +309,12 @@ bool artWorthFetching(const bool hasBars, const std::string& isoDate) {
 }
 
 bool artVisitDue(const std::string& storedDate, const std::string& settledDate, const std::string& today,
-                 const int64_t lastAttempt, const int64_t now) {
+                 const int64_t lastAttempt, const int64_t now, const bool userAsked) {
   constexpr int64_t kRetry = 3 * 3600;
-  return storedDate != today && settledDate != today && now - lastAttempt >= kRetry;
+  constexpr int64_t kUserRetry = 10 * 60;
+  if (storedDate == today) return false;
+  if (userAsked) return now - lastAttempt >= kUserRetry;
+  return settledDate != today && now - lastAttempt >= kRetry;
 }
 
 ArtCrop artCrop(const int imgW, const int imgH, const int areaW, const int areaH) {
