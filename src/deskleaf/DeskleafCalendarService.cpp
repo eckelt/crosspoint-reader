@@ -25,6 +25,7 @@
 
 #include "CalendarView.h"
 #include "DeskleafAutoUpdate.h"
+#include "DeskleafDayPhoto.h"
 #include "DeskleafHirn.h"
 #include "DeskleafNetJob.h"
 #include "DeskleafTodos.h"
@@ -630,11 +631,29 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   const bool bridgeMissing = r.status == SyncStatus::BridgeNotFound || r.status == SyncStatus::ConnectFailed;
   const bool wifiDue = wifi == WifiFallback::Now ||
                        (wifi == WifiFallback::Hourly && now - state.lastWifiEpoch >= kWifiFallbackIntervalSec);
+  // The free-day photo, once a day, and only while today could show it (stored
+  // weeks): no timed events, and all-day boxes or a holiday. Other days cost
+  // no Wi-Fi visit.
+  const auto photoDue = [&](const Date day) {
+    const std::string iso = isoString(day);
+    if (!dayphoto::due(iso)) return false;
+    std::vector<CalEvent> events;
+    loadRange(day, day, events);
+    bool hasBars = false;
+    for (const CalEvent* e : eventsOnDate(events, iso)) {
+      if (!e->barOn(iso)) return false;
+      hasBars = true;
+    }
+    return feed::artWorthFetching(hasBars, iso);
+  };
+  bool newPhotoOnWifi = false;  // a new free-day photo: redraw even if the weeks did not change
   if (bridgeMissing && wifiDue && wifisync::configured()) {
     state.lastWifiEpoch = now;
     SyncStatus viaWifi = SyncStatus::BridgeNotFound;
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     state.lastWifiResult = -1;
+    const bool photoWanted = photoDue(today);
+    if (photoWanted) dayphoto::noteAttempt();  // before joining: no network in range counts too
     if (wifisync::join(shouldAbort, "weeks")) {
       // The Brain's notes first, before the weeks body takes memory; always when the user is looking.
       hirn::fetchOverWifi(wifi == WifiFallback::Now, shouldAbort);
@@ -649,6 +668,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
         todos::noteAttempt();
         todos::syncOverWifi(shouldAbort);
       }
+      if (photoWanted) newPhotoOnWifi = dayphoto::fetchOverWifi(isoString(today), shouldAbort);
     }
     wifisync::leave();
     LOG_INF("DSK", "Wi-Fi fallback: %s", syncStatusText(viaWifi));
@@ -656,7 +676,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
       freePayload(r);
       r = SyncResult{};
       r.status = viaWifi;
-      if (forceRedraw) *forceRedraw = viaWifi != SyncStatus::Unchanged;
+      if (forceRedraw) *forceRedraw = viaWifi != SyncStatus::Unchanged || newPhotoOnWifi;
       if (viaWifi == SyncStatus::Unchanged && pruneOutside(window, index)) saveIndex(index);
       if (viaWifi != SyncStatus::StoreFailed) {
         state.lastSyncEpoch = now;
@@ -668,7 +688,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
       }
     }
   }
-  if (forceRedraw) *forceRedraw = r.forceRedraw;
+  if (forceRedraw) *forceRedraw = r.forceRedraw || newPhotoOnWifi;
   if (r.status == SyncStatus::NewPayload) {
     applyExtraFrames(r.payload, r.payloadLen, shouldAbort);
     if (!applyWeekFrames(r.payload, r.payloadLen, window, index)) r.status = SyncStatus::StoreFailed;
@@ -692,13 +712,17 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   // A bridge that answered relays the Brain's notes itself (K frames).
   const bool bridgeAnswered = r.status == SyncStatus::NewPayload || r.status == SyncStatus::Unchanged;
   const bool hirnDue = wifi == WifiFallback::Now && !bridgeAnswered && hirn::due();
-  if ((inboxWaiting || todosDue || hirnDue) && r.status != SyncStatus::Aborted && wifisync::configured()) {
+  const bool photoWanted = photoDue(today);
+  if ((inboxWaiting || todosDue || hirnDue || photoWanted) && r.status != SyncStatus::Aborted &&
+      wifisync::configured()) {
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     if (todosDue) todos::noteAttempt();  // before joining: no network in range counts too
+    if (photoWanted) dayphoto::noteAttempt();
     if (wifisync::join(shouldAbort, "extras")) {
       if (inboxWaiting) noteInbox(state, wifisync::fetchInbox(shouldAbort));
       if (todosDue) todos::syncOverWifi(shouldAbort);
       if (!bridgeAnswered) hirn::fetchOverWifi(hirnDue, shouldAbort);  // else the bridge relays them
+      if (photoWanted && dayphoto::fetchOverWifi(isoString(today), shouldAbort) && forceRedraw) *forceRedraw = true;
     }
     wifisync::leave();
   }

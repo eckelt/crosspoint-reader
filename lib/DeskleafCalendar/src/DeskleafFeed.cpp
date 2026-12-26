@@ -261,4 +261,67 @@ std::string shortGermanDate(const std::string& iso) {
   return iso.substr(8, 2) + "." + iso.substr(5, 2) + ".";
 }
 
+bool parseArtInfo(const std::string& text, ArtInfo& out) {
+  std::string line = text;
+  if (!line.empty() && line.back() == '\n') line.pop_back();
+  if (line.find('\n') != std::string::npos) return false;
+  const size_t a = line.find('\t');
+  const size_t b = a == std::string::npos ? a : line.find('\t', a + 1);
+  if (b == std::string::npos || line.find('\t', b + 1) != std::string::npos) return false;
+  ArtInfo info{line.substr(0, a), line.substr(a + 1, b - a - 1), line.substr(b + 1)};
+  if (!isIsoDate(info.date) || info.credit.empty()) return false;
+  out = info;
+  return true;
+}
+
+bool artFestive(const std::string& occasion) {
+  return occasion == "weihnachten" || occasion == "silvester" || occasion == "ostern";
+}
+
+bool artShown(const bool isToday, const bool hasBars, const std::string& occasion) {
+  return isToday && (hasBars || artFestive(occasion));
+}
+
+std::string easterSunday(const int year) {
+  const int a = year % 19, b = year / 100, c = year % 100;
+  const int d = b / 4, e = b % 4, f = (b + 8) / 25, g = (b - f + 1) / 3;
+  const int h = (19 * a + b - d - g + 15) % 30, i = c / 4, k = c % 4;
+  const int l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 22 * l) / 451;
+  const int month = (h + l - 7 * m + 114) / 31, day = (h + l - 7 * m + 114) % 31 + 1;
+  char buf[16];
+  std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
+  return buf;
+}
+
+bool artWorthFetching(const bool hasBars, const std::string& isoDate) {
+  if (hasBars) return true;
+  if (!isIsoDate(isoDate)) return false;
+  const std::string md = isoDate.substr(5);
+  if ((md >= "12-24" && md <= "12-26") || md == "12-31" || md == "01-01") return true;
+  // Good Friday (-2) to Easter Monday (+1), all within March/April.
+  const std::string easter = easterSunday(std::atoi(isoDate.c_str()));
+  const int em = std::atoi(easter.c_str() + 5), ed = std::atoi(easter.c_str() + 8);
+  const int m = std::atoi(md.c_str()), dd = std::atoi(md.c_str() + 3);
+  const auto dayOfYear = [](int month, int day) { return (month == 3 ? 0 : 31) + day; };  // March/April only
+  if (m != 3 && m != 4) return false;
+  const int diff = dayOfYear(m, dd) - dayOfYear(em, ed);
+  return diff >= -2 && diff <= 1;
+}
+
+bool artVisitDue(const std::string& storedDate, const std::string& settledDate, const std::string& today,
+                 const int64_t lastAttempt, const int64_t now) {
+  constexpr int64_t kRetry = 3 * 3600;
+  return storedDate != today && settledDate != today && now - lastAttempt >= kRetry;
+}
+
+ArtCrop artCrop(const int imgW, const int imgH, const int areaW, const int areaH) {
+  ArtCrop c;
+  if (imgW <= 0 || imgH <= 0 || areaW <= 0 || areaH <= 0) return c;
+  c.w = std::min(imgW, areaW);
+  c.h = std::min(imgH, areaH);
+  c.srcX = (imgW - c.w) / 2;
+  c.srcY = (imgH - c.h) / 2;
+  return c;
+}
+
 }  // namespace deskleaf::feed

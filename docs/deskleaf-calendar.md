@@ -36,8 +36,10 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   Zoom, Webex, NE, LinkedIn, phone or an on-site pin), series and attachment,
   20x20 from `scripts/deskleaf_icons`. Then time · organizer +attendees,
   location and notes; the Obsidian icon sits bottom right.
-- A free day (and a completely free weekend) shows the Deskleaf free-day
-  motif from deskleaf-display. `scripts/deskleaf_freeday_art.py` generates
+- A day (or weekend) without timed events (and without the next-day peek)
+  shows a picture in the free area below its all-day boxes: today's photo
+  (see "Free-day photo") when the day has all-day boxes or is a holiday,
+  otherwise the Deskleaf free-day motif from deskleaf-display. `scripts/deskleaf_freeday_art.py` generates
   `src/deskleaf/FreeDayArtData.cpp` from it and widens the sides so the sky
   fades into the paper on the wider screen.
 - Multi-day events show on every day they cover. Timed ones keep their times
@@ -185,6 +187,25 @@ calendar notes, and the notes it links (people, customers) as chips under
 "Im Hirn". A tap on a chip opens that note's card; Back, Confirm or a tap
 returns to the event.
 Only one level: a card links nowhere.
+
+## Free-day photo
+
+The device fetches a photo for today only when today could show it: no timed
+events, and all-day boxes or one of the worker's holidays (24–26 Dec, 31 Dec,
+1 Jan, Good Friday to Easter Monday). Then, once a day during a Wi-Fi visit (a
+visit of its own when the bridge is in reach), it asks the worker for
+`GET /display/art?w=480&h=640&bits=1` and then `GET /display/art/info` with the
+same parameters (`<date>\t<occasion>\t<credit>`), so the credit belongs to the
+picture. The picture is an openly licensed photo from Openverse for the
+occasion (Christmas, New Year, Easter, else the season), dithered to black and
+white. The device keeps `dayphoto.bmp`, `dayphoto.txt` (the info line) and
+`dayphoto-stamp.txt` (last try and a day the worker had none) in
+`/.crosspoint/deskleaf/`. A try counts before joining Wi-Fi, so a failed
+download or no network in range is retried after 3 hours; a 404 from the
+worker (no picture today) ends the tries for the day. The calendar shows the
+photo only for the shown day or weekend that includes today, cropped to the
+free area, with the credit in its bottom right corner. A new photo redraws the
+calendar and the sleep screen.
 
 ## Updates
 

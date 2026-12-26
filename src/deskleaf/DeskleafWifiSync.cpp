@@ -200,6 +200,17 @@ int getText(const std::string& path, std::string& body, const size_t maxBytes, c
   return HttpDownloader::lastStatus();
 }
 
+int getFile(const std::string& path, const std::string& dest) {
+  std::string token, base;
+  if (!readConfig(token, base)) return 0;
+  const auto result = HttpDownloader::downloadToFile(base + path, dest, nullptr, nullptr, "", "",
+                                                     {{"Authorization", "Bearer " + token}});
+  if (result == HttpDownloader::OK) return 200;
+  Storage.remove(dest.c_str());
+  const int status = HttpDownloader::lastStatus();
+  return status == 200 ? 0 : status;  // 200 with a failed write is no answer either
+}
+
 namespace {
 // readFileToString refuses empty files; an emptied checklist is still one.
 bool isEmptyFile(const std::string& path) {

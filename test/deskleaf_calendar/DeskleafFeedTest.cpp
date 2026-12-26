@@ -166,7 +166,55 @@ static void testVisitDue() {
   CHECK(todoVisitDue(false, false, 0, 3 * 3600));
 }
 
+static void testArt() {
+  ArtInfo info;
+  CHECK(parseArtInfo("2026-12-26\tweihnachten\tFoto: Ann Lee \xC2\xB7 CC BY-SA 2.0\n", info));
+  CHECK(info.date == "2026-12-26" && info.occasion == "weihnachten");
+  CHECK(info.credit == "Foto: Ann Lee \xC2\xB7 CC BY-SA 2.0");
+  CHECK(parseArtInfo("2026-12-26\twinter\tFoto: gemeinfrei", info));
+  ArtInfo untouched{"x", "y", "z"};
+  CHECK(!parseArtInfo("no_art\n", untouched));
+  CHECK(!parseArtInfo("2026-12-26\twinter\t\n", untouched));     // no credit
+  CHECK(!parseArtInfo("26.12.2026\twinter\tFoto: A\n", untouched));  // not ISO
+  CHECK(!parseArtInfo("2026-12-26\twinter\tFoto: A\textra\n", untouched));
+  CHECK(!parseArtInfo("2026-12-26\twinter\tFoto: A\n2026-12-27\twinter\tFoto: B\n", untouched));
+  CHECK(untouched.date == "x");
+
+  CHECK(artFestive("weihnachten") && artFestive("silvester") && artFestive("ostern"));
+  CHECK(!artFestive("winter") && !artFestive(""));
+
+  CHECK(easterSunday(2027) == "2027-03-28" && easterSunday(2026) == "2026-04-05");
+  CHECK(easterSunday(2025) == "2025-04-20" && easterSunday(2024) == "2024-03-31");
+  CHECK(artWorthFetching(true, "2026-07-10"));
+  CHECK(!artWorthFetching(false, "2026-07-10"));
+  CHECK(artWorthFetching(false, "2026-12-24") && artWorthFetching(false, "2026-12-26"));
+  CHECK(!artWorthFetching(false, "2026-12-27"));
+  CHECK(artWorthFetching(false, "2026-12-31") && artWorthFetching(false, "2027-01-01"));
+  CHECK(artWorthFetching(false, "2027-03-26") && artWorthFetching(false, "2027-03-29"));  // Good Friday, Easter Monday
+  CHECK(!artWorthFetching(false, "2027-03-25") && !artWorthFetching(false, "2027-03-30"));
+  CHECK(artWorthFetching(false, "2024-03-29") && artWorthFetching(false, "2024-04-01"));  // across the month end
+  CHECK(artShown(true, true, "winter"));      // holiday leave: an all-day box
+  CHECK(artShown(true, false, "weihnachten"));
+  CHECK(!artShown(true, false, "winter"));    // an ordinary free day keeps the motif
+  CHECK(!artShown(false, true, "weihnachten"));
+
+  CHECK(!artVisitDue("2026-12-26", "", "2026-12-26", 0, 100000));
+  CHECK(artVisitDue("2026-12-25", "", "2026-12-26", 0, 3 * 3600));
+  CHECK(!artVisitDue("", "", "2026-12-26", 1, 3 * 3600));
+  CHECK(artVisitDue("", "", "2026-12-26", 0, 3 * 3600));
+  CHECK(!artVisitDue("", "2026-12-26", "2026-12-26", 0, 100000));  // the worker has none today
+  CHECK(artVisitDue("", "2026-12-25", "2026-12-26", 0, 100000));
+
+  const ArtCrop full = artCrop(480, 640, 480, 500);
+  CHECK(full.srcX == 0 && full.srcY == 70 && full.w == 480 && full.h == 500);
+  const ArtCrop narrow = artCrop(480, 640, 400, 700);
+  CHECK(narrow.srcX == 40 && narrow.srcY == 0 && narrow.w == 400 && narrow.h == 640);
+  const ArtCrop none = artCrop(480, 640, 480, 0);
+  CHECK(none.w == 0 && none.h == 0);
+}
+
 int runFeedTests() {
+  testArt();
   testChecklist();
   testSettle();
   testVisitDue();

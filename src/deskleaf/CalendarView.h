@@ -50,8 +50,12 @@ bool isWeekend(Date d);
 // Faint fill of ordinary events (12.5 % dots on white). Plan reuses it.
 void fillFaint(const GfxRenderer& r, int x, int y, int w, int h);
 
-// Free-day motif plus caption, filling [top, bottom).
-void drawFreeDay(const GfxRenderer& r, const char* caption, int top, int bottom);
+// Free area of a day without timed events, filling [top, bottom): today's photo
+// (DeskleafDayPhoto.h) when includesToday, one is stored and feed::artShown
+// allows it (all-day boxes or a holiday); else the built-in motif. caption may
+// be nullptr.
+void drawFreeDay(const GfxRenderer& r, const char* caption, bool includesToday, Date today, bool hasBars, int top,
+                 int bottom);
 
 // Header texts for a day ("Freitag" / "6. November 2026 · KW 45"), or for the
 // weekend it belongs to ("Wochenende" / "7.–8. November · KW 45").

@@ -12,6 +12,7 @@
 #include <ctime>
 #include <string>
 
+#include "DeskleafDayPhoto.h"
 #include "EventIcons.h"
 #include "FreeDayArt.h"
 #include "fontIds.h"
@@ -626,10 +627,38 @@ bool isWeekend(const Date d) { return weekdayMon0(d) >= 5; }
 
 Date peekDay(const Date day) { return addDays(day, 1); }
 
-// The Deskleaf free-day motif with a caption below it.
-void drawFreeDay(const GfxRenderer& r, const char* caption, const int top, const int bottom) {
-  const int captionH = r.getLineHeight(UI_12_FONT_ID) + 10;
+// The free area of a day without timed events: today's photo when
+// feed::artShown allows it, else the built-in motif. The caption (nullptr:
+// none) sits above the photo or below the motif. Too short an area stays empty.
+void drawFreeDay(const GfxRenderer& r, const char* caption, const bool includesToday, const Date today,
+                 const bool hasBars, const int top, const int bottom) {
+  const int captionH = caption ? r.getLineHeight(UI_12_FONT_ID) + 10 : 0;
+  if (bottom - top - captionH < 3 * r.getLineHeight(UI_12_FONT_ID)) {
+    if (caption) r.drawCenteredText(UI_12_FONT_ID, top + 6, caption, true, EpdFontFamily::BOLD);
+    return;
+  }
+  if (includesToday) {
+    const int photoTop = top + 6 + captionH;
+    std::string credit;
+    const feed::ArtCrop c =
+        dayphoto::drawForToday(r, isoString(today), hasBars, 0, photoTop, r.getScreenWidth(), bottom - photoTop, credit);
+    if (c.h > 0) {
+      if (caption) r.drawCenteredText(UI_12_FONT_ID, top + 6, caption, true, EpdFontFamily::BOLD);
+      // The credit in a white box in the photo's bottom right corner.
+      const int th = r.getLineHeight(SMALL_FONT_ID);
+      if (c.h >= th + 4) {
+        const int x1 = (r.getScreenWidth() + c.w) / 2;
+        const int y1 = photoTop + c.h;
+        const std::string text = r.truncatedText(SMALL_FONT_ID, credit.c_str(), c.w - 12);
+        const int tw = r.getTextWidth(SMALL_FONT_ID, text.c_str());
+        r.fillRect(x1 - tw - 8, y1 - th - 4, tw + 8, th + 4, false);
+        r.drawText(SMALL_FONT_ID, x1 - tw - 4, y1 - th - 2, text.c_str(), true);
+      }
+      return;
+    }
+  }
   const int artH = art::drawFreeDay(r, 0, top + 4, r.getScreenWidth(), bottom - top - 4 - captionH);
+  if (!caption) return;
   const int textY = artH > 0 ? top + 4 + artH + 6 : (top + bottom) / 2 - captionH / 2;
   r.drawCenteredText(UI_12_FONT_ID, textY, caption, true, EpdFontFamily::BOLD);
 }
@@ -646,9 +675,9 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   const bool peek = status.peekNextDay && (!d.timed.empty() || !nd.timed.empty());
 
   if (d.timed.empty() && !peek) {
-    if (d.bars.empty()) {
-      drawFreeDay(r, sameDate(day, today) ? "Heute bin ich frei!" : "Frei!", y, bottom);
-    }
+    // All-day boxes only (holiday, leave) or nothing: the free area gets a picture.
+    const char* caption = d.bars.empty() ? (sameDate(day, today) ? "Heute bin ich frei!" : "Frei!") : nullptr;
+    drawFreeDay(r, caption, sameDate(day, today), today, !d.bars.empty(), y, bottom);
     return;
   }
 
@@ -698,8 +727,10 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, cons
     axisTop = std::max(axisTop, drawBars(r, split[i], colX[i], colW, barsTop, bottom, hits));
   }
 
-  if (split[0].bars.empty() && split[0].timed.empty() && split[1].bars.empty() && split[1].timed.empty()) {
-    drawFreeDay(r, "Freies Wochenende!", axisTop, bottom);
+  if (split[0].timed.empty() && split[1].timed.empty()) {
+    const bool noBars = split[0].bars.empty() && split[1].bars.empty();
+    const bool includesToday = sameDate(days[0], today) || sameDate(days[1], today);
+    drawFreeDay(r, noBars ? "Freies Wochenende!" : nullptr, includesToday, today, !noBars, axisTop, bottom);
     return;
   }
 
