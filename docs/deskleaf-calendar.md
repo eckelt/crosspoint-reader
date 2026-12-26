@@ -32,6 +32,7 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
 - The month view shows the calendar week at the bottom of each Monday cell.
 - Weekends show Saturday and Sunday side by side on a shared hour axis, on
   the sleep screen and in the day view (paging goes Friday, weekend, Monday).
+  Without timed events there is no axis and the two columns use the full width.
 - Event boxes: title on the left; on the right the place icon (Teams, Meet,
   Zoom, Webex, NE, LinkedIn, phone or an on-site pin), series and attachment,
   20x20 from `scripts/deskleaf_icons`. Then time · organizer +attendees,

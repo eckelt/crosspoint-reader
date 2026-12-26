@@ -704,8 +704,10 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, cons
   const Date days[2] = {sat, addDays(sat, 1)};
   const DaySplit split[2] = {splitDay(events, days[0]), splitDay(events, days[1])};
 
+  // Without timed events there is no time axis, so the columns take its room too.
+  const bool anyTimed = !split[0].timed.empty() || !split[1].timed.empty();
   constexpr int kGap = 8;
-  const int areaX = kMargin + kAxisW;
+  const int areaX = anyTimed ? kMargin + kAxisW : kMargin;
   const int colW = (w - kMargin - areaX - kGap) / 2;
   const int colX[2] = {areaX, areaX + colW + kGap};
 
@@ -727,7 +729,7 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, cons
     axisTop = std::max(axisTop, drawBars(r, split[i], colX[i], colW, barsTop, bottom, hits));
   }
 
-  if (split[0].timed.empty() && split[1].timed.empty()) {
+  if (!anyTimed) {
     const bool noBars = split[0].bars.empty() && split[1].bars.empty();
     const bool includesToday = sameDate(days[0], today) || sameDate(days[1], today);
     drawFreeDay(r, noBars ? "Freies Wochenende!" : nullptr, includesToday, today, !noBars, axisTop, bottom);
@@ -735,12 +737,8 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, cons
   }
 
   Axis a{axisTop + 8, bottom - 6, 7, 17};
-  bool anyTimed = false;
-  for (const auto& d : split) {
-    widenHours(d, a.firstHour, a.lastHour);
-    anyTimed = anyTimed || !d.timed.empty();
-  }
-  if (anyTimed) drawAxis(r, a, areaX - 6, w - kMargin);
+  for (const auto& d : split) widenHours(d, a.firstHour, a.lastHour);
+  drawAxis(r, a, areaX - 6, w - kMargin);
   for (int i = 0; i < 2; ++i) {
     if (split[i].timed.empty() && split[i].bars.empty()) {
       const char* msg = "frei";
@@ -748,8 +746,8 @@ void drawWeekend(const GfxRenderer& r, const std::vector<CalEvent>& events, cons
       r.drawText(UI_12_FONT_ID, colX[i] + (colW - tw) / 2, (axisTop + bottom) / 2, msg, true, EpdFontFamily::BOLD);
       continue;
     }
-    if (anyTimed) drawTimed(r, split[i], a, colX[i], colW, hits);
-    if (anyTimed && status.showNowLine && sameDate(days[i], today)) drawNowLine(r, a, colX[i], colX[i] + colW);
+    drawTimed(r, split[i], a, colX[i], colW, hits);
+    if (status.showNowLine && sameDate(days[i], today)) drawNowLine(r, a, colX[i], colX[i] + colW);
   }
 }
 
