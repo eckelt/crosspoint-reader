@@ -98,7 +98,10 @@ X4 Pro still shows the `calendar.json` of earlier builds. Without a set clock th
 sends one `REQ` first to get `TIME`, then the `WREQ`. While no timezone was
 ever chosen in Settings (the clock keeps UTC), the first sync adopts the
 bridge's `TZ` and saves it; a zone picked by the user always wins. The
-Deskleaf firmware OTA and battery-history messages are not used.
+Deskleaf firmware OTA and battery-history messages are not used. Every Wi-Fi
+visit also starts an SNTP sync and waits up to 1.5 s for it before Wi-Fi goes
+off, so the clock stays right while the bridge is out of reach (the internal
+clock drifts in deep sleep).
 
 Files in `/.crosspoint/deskleaf/` on the SD card: `weeks/<Monday>.json`,
 `weeks.idx` (Monday and hash per stored week) and `state.json`. The calendar

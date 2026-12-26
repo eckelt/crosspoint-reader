@@ -14,6 +14,8 @@
 
 #include <BatteryMonitor.h>
 #include <HalStorage.h>
+#include <TrustedTime.h>
+#include <esp_sntp.h>
 #include <sys/time.h>
 
 #include "DeskleafCalendar.h"
@@ -122,7 +124,11 @@ bool join(const AbortCheck shouldAbort, const char* purpose) {
     snprintf(g_visitPurpose, sizeof(g_visitPurpose), "%s", purpose ? purpose : "");
   }
   const bool joined = joinAny(shouldAbort);
-  if (joined) g_visitJoined = true;
+  if (joined) {
+    g_visitJoined = true;
+    // Otherwise a Deskleaf visit gets the time only from the bridge; deep sleep drifts the clock.
+    trustedtime::startSync();
+  }
   return joined;
 }
 
@@ -274,6 +280,18 @@ std::vector<std::string> fetchInbox(const AbortCheck shouldAbort) {
 }
 
 void leave() {
+  // Give the clock sync started in join() a short moment, then stop it, so the
+  // next visit asks again instead of waiting for lwIP's hourly poll.
+  // The status reads COMPLETED once per sync, so a sync that already landed ends the wait.
+  if (esp_sntp_enabled()) {
+    const unsigned long deadline = millis() + 1500;
+    while (WiFi.status() == WL_CONNECTED && sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED &&
+           static_cast<long>(deadline - millis()) > 0) {
+      resetTaskWatchdogIfSubscribed();
+      delay(100);
+    }
+    esp_sntp_stop();
+  }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   logVisit();
