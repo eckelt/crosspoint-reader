@@ -313,8 +313,10 @@ bool artVisitDue(const std::string& storedDate, const std::string& settledDate, 
   constexpr int64_t kRetry = 3 * 3600;
   constexpr int64_t kUserRetry = 10 * 60;
   if (storedDate == today) return false;
-  if (userAsked) return now - lastAttempt >= kUserRetry;
-  return settledDate != today && now - lastAttempt >= kRetry;
+  // A try "in the future" means the clock was set back since (SNTP, bridge).
+  const int64_t wait = userAsked ? kUserRetry : kRetry;
+  const bool waited = now < lastAttempt || now - lastAttempt >= wait;
+  return waited && (userAsked || settledDate != today);
 }
 
 ArtCrop artCrop(const int imgW, const int imgH, const int areaW, const int areaH) {

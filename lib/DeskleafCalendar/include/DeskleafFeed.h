@@ -134,6 +134,7 @@ bool artWorthFetching(bool hasBars, const std::string& isoDate);
 // (the worker said it has none) and the last try at least 3 h ago. The try
 // counts before joining, so no network in range costs one visit per 3 h. A
 // sync the user started ignores the settled day and waits only 10 minutes.
+// A try stamped after `now` (the clock was set back) does not block.
 bool artVisitDue(const std::string& storedDate, const std::string& settledDate, const std::string& today,
                  int64_t lastAttempt, int64_t now, bool userAsked);
 
