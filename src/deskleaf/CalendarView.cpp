@@ -669,10 +669,12 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   if (isWeekend(day)) return drawWeekend(r, events, day, today, status, top, bottom, hits);
   const int w = r.getScreenWidth();
   const DaySplit d = splitDay(events, day);
-  const int y = drawBars(r, d, kMargin, w - 2 * kMargin, top + 6, bottom, hits);
   const Date next = peekDay(day);
   const DaySplit nd = splitDay(events, next);
   const bool peek = status.peekNextDay && (!d.timed.empty() || !nd.timed.empty());
+  // With the next day beside it, the day's all-day boxes stay over its own column.
+  const int barsW = w - 2 * kMargin - (peek ? kPeekW + 8 : 0);
+  const int y = drawBars(r, d, kMargin, barsW, top + 6, bottom, hits);
 
   if (d.timed.empty() && !peek) {
     // All-day boxes only (holiday, leave) or nothing: the free area gets a picture.
