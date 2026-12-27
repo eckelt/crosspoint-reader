@@ -569,7 +569,7 @@ void drawTimed(const GfxRenderer& r, const DaySplit& d, const Axis& a, int areaX
 constexpr int kPeekW = 90;  // the next day's column, to see how full it is more than to read it
 
 // The next day on the same hour axis: blocks with a short title, so gaps
-// and busy stretches show at a glance. Bars (all-day events) are left out.
+// and busy stretches show at a glance. drawDay draws its bars above it.
 void drawPeek(const GfxRenderer& r, const std::vector<CalEvent>& events, const Date next, const Axis& a,
               const int labelY, const int x, const int w) {
   char label[16];
