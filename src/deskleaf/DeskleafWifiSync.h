@@ -1,7 +1,6 @@
 #pragma once
-// Wi-Fi fallback for the calendar sync: when the Mac bridge is out of reach,
-// join a saved network and fetch the same week frames from the Deskleaf worker
-// (GET /display/weeks). Needs deskleaf-feed.txt in the SD root (or in /.crosspoint):
+// Wi-Fi for the calendar sync: join a saved network and ask the Deskleaf
+// worker's GET /display/sync for the week frames and everything else new. Needs deskleaf-feed.txt in the SD root (or in /.crosspoint):
 // the feed token on the first line, optionally the worker's base URL on the
 // second (default https://mcp.deskleaf.one).
 #include <string>
@@ -26,7 +25,7 @@ bool join(AbortCheck shouldAbort, const char* purpose = "sync");
 // hashes, "HASH8,HASH8,..." one per week) only the weeks that differ come
 // back. Unchanged when the answer is empty, else NewPayload; otherwise why not.
 SyncStatus fetchWeeks(const std::string& monday, int weeks, std::string& body, const std::string& have = "",
-                      const std::string& ask = "");
+                      const std::string& ask = "", AbortCheck shouldAbort = nullptr);
 
 // HTTP status of the last fetchWeeks(), 0 when the worker never answered.
 int lastHttpStatus();

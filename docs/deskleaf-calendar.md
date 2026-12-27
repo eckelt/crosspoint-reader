@@ -69,8 +69,8 @@ duplicates. Contract vectors on both sides: `test/deskleaf_calendar`,
 `WeekSyncTests.swift`.
 
 The bridge only relays what the Deskleaf worker builds: the week frames come
-from `/display/weeks`, the same bytes the device fetches over Wi-Fi without
-the bridge. When the Brain hash (the `hash` of `/display/knowledge`, `-`
+from `/display/weeks`, the same week frames that open the device's
+`/display/sync` answer over Wi-Fi. When the Brain hash (the `hash` of `/display/knowledge`, `-`
 without stored notes) or the to-do hash (FNV-1a of the stored list) differs
 from the worker's, the bridge appends `K:<n>\n<JSON>\n` and `T:<n>\n<list>\n`
 after the weeks, so the device needs no Wi-Fi visit for them.
@@ -89,7 +89,9 @@ to six weeks: the ones ahead first, the past last. Each request sends
 only with the weeks that differ; an unchanged window is an empty body, so
 nothing is written and nothing redrawn. With the bridge in reach, Wi-Fi is
 used only for what the bridge cannot bring: taps to send, files it announced,
-and today's picture (with the same cadence). Entries marked free in the calendar
+and today's picture (hourly, or when the user starts a sync at most every 10
+minutes). That visit sends the same `/display/sync` request without the to-do
+and Brain hashes, which the bridge already brought. Entries marked free in the calendar
 (`TRANSP:TRANSPARENT`) carry `isFree: true`.
 
 The X4 Pro notes the events only it sees (sleep screen redrawn, bridge not
@@ -116,12 +118,11 @@ Files in `/.crosspoint/deskleaf/` on the SD card: `weeks/<Monday>.json`,
 `weeks.idx` (Monday and hash per stored week) and `state.json`. The calendar
 app loads only the weeks its view shows; the sleep screen loads today's week.
 The to-do list adds `todos.txt` (the last list from the worker),
-`todo-queue.txt` (taps not yet sent) and `todo-attempt.txt` (time of the last
-Wi-Fi visit for it); `spick-rescued` marks the one-time move of old notes;
+and `todo-queue.txt` (taps not yet sent); `spick-rescued` marks the one-time move of old notes;
 `hirn/` and `hirn-stamp.txt` hold the Brain's notes (see below).
 `wifi.hist` logs every Wi-Fi visit (the last 400), to measure what Wi-Fi costs
 the battery: `<epoch ms> <ok|fail> <ms with the radio on> <mV at join> <purpose>`
-per line, purpose one of `weeks`, `extras`, `inbox`, `update`, `plan`. It stays
+per line, purpose one of `sync` (`weeks` in older entries), `extras`, `inbox`, `update`, `plan`. It stays
 on the card for now; sending it with the telemetry comes later.
 
 ## Spick and Heute
@@ -140,8 +141,8 @@ Two home tiles use the worker over Wi-Fi (`deskleaf-feed.txt`, see above):
   item or opens it again; taps are stored at once and sent in order
   (`/display/todos/<id>/done` or `/undo`) a few seconds later or on the next
   Wi-Fi visit, then the list is fetched again; Confirm sends and fetches at
-  once. The calendar sync also fetches
-  the list once a day or when taps wait, at most every 15 min (taps) or 3 h.
+  once. The calendar sync brings the list as a T frame whenever it changed
+  and sends waiting taps on its next Wi-Fi visit.
 
 Only one task drives Wi-Fi: screen changes and deep sleep stop a running
 fetch first.
@@ -212,7 +213,8 @@ The picture is a freely licensed photo from Wikimedia Commons for the
 occasion (Christmas, New Year, Easter, else the season), dithered to black and
 white. The device keeps `dayphoto.bmp` and `dayphoto.txt` (the info line) in
 `/.crosspoint/deskleaf/`. There is no timer of its own: every sync asks again
-until a picture is stored. The calendar shows the
+until a picture is stored, or the worker answers `<date>\t-\t-` (none today),
+which is stored and ends the asking for the day. The calendar shows the
 photo only for the shown day or weekend that includes today, cropped to the
 free area, with the credit in its bottom right corner. A new photo redraws the
 calendar and the sleep screen.

@@ -11,7 +11,6 @@
 #include <memory>
 #include <new>
 
-
 namespace deskleaf::hirn {
 namespace {
 constexpr const char* kDir = "/.crosspoint/deskleaf/hirn";
@@ -53,7 +52,7 @@ bool store(const knowledge::Answer& answer, const Stamp& stamp, int64_t now, Abo
 bool storeJson(const char* json, const size_t len, const AbortCheck shouldAbort) {
   auto answer = std::unique_ptr<knowledge::Answer>(new (std::nothrow) knowledge::Answer());
   if (!answer || !answer->parse(json, len)) {
-    LOG_ERR("DSK", "Hirn: BLE frame does not parse (%u bytes)", static_cast<unsigned>(len));
+    LOG_ERR("DSK", "Hirn: K frame does not parse (%u bytes)", static_cast<unsigned>(len));
     return false;
   }
   return store(*answer, readStamp(), static_cast<int64_t>(time(nullptr)), shouldAbort);

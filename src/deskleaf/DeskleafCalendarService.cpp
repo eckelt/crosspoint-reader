@@ -61,6 +61,7 @@ constexpr size_t kMaxFile = 2 * 1024 * 1024;  // a week, the state or the legacy
 constexpr uint32_t kFirstWakeMinutes = 2;
 // Wi-Fi fallback (DeskleafWifiSync.h): at most hourly from timer wakes, last week to two weeks ahead.
 constexpr int64_t kWifiFallbackIntervalSec = 60 * 60;
+constexpr int64_t kUserWifiGapSec = 10 * 60;  // bridge path: a user-started sync joins Wi-Fi at most this often
 
 // The Monday `weeksOffset` weeks from today's week, as "YYYY-MM-DD".
 std::string mondayIso(const Date today, const int weeksOffset) {
@@ -317,8 +318,8 @@ bool applyWeekFrames(const char* body, size_t len, const std::vector<WeekEntry>&
 // the ones ahead first, the past last. Each part sends the stored hashes and gets
 // only the weeks that differ. NewPayload when any week changed, Unchanged when
 // none did, StoreFailed when one could not be stored; a failed fetch ends it.
-SyncStatus fetchWindowOverWifi(const std::vector<WeekEntry>& window, std::vector<WeekEntry>& index,
-                               const AbortCheck shouldAbort) {
+SyncStatus fetchOtherWeeksOverWifi(const std::vector<WeekEntry>& window, std::vector<WeekEntry>& index,
+                                   const AbortCheck shouldAbort) {
   constexpr int kPart = 6;  // ~10 KB a busy week: one answer stays well below the heap
   struct Range {
     int from, to;
@@ -342,7 +343,7 @@ SyncStatus fetchWindowOverWifi(const std::vector<WeekEntry>& window, std::vector
       have += hex;
     }
     std::string body;
-    const SyncStatus status = wifisync::fetchWeeks(window[from].monday, to - from, body, have);
+    const SyncStatus status = wifisync::fetchWeeks(window[from].monday, to - from, body, have, "", shouldAbort);
     if (status == SyncStatus::Unchanged) continue;
     if (status != SyncStatus::NewPayload) return status;
     changed = true;
@@ -435,19 +436,25 @@ namespace {
 // One Wi-Fi visit, with Wi-Fi up: the waiting taps first, then one
 // /display/sync for this week and everything else new, in the worker's order
 // (to-dos, inbox, Brain, picture, firmware), then with `otherWeeks` the rest of
-// the window. Returns the weeks' status; `newPhoto` when a picture was stored.
+// the window. After a bridge answer (`bridgeBrought`) the to-dos and the
+// Brain's notes are not asked again. Returns the weeks' status; `newPhoto`
+// when a picture was stored.
 SyncStatus wifiVisit(CalendarState& state, const std::vector<WeekEntry>& window, std::vector<WeekEntry>& index,
-                     const Date today, const bool askPhoto, const bool otherWeeks, bool& newPhoto,
-                     const AbortCheck shouldAbort) {
+                     const Date today, const bool askPhoto, const bool otherWeeks, const bool bridgeBrought,
+                     bool& newPhoto, const AbortCheck shouldAbort) {
   if (todos::pending() > 0 && !todos::sendTaps(shouldAbort)) return SyncStatus::Aborted;
   const std::string iso = isoString(today);
   // The version up to the build suffix: "2.0.67", not "2.0.67-deskleaf-calendar-abc1234".
   const char* version = CROSSPOINT_VERSION;
   const size_t versionLen = strspn(version, "0123456789.");
-  char ask[160];
-  snprintf(ask, sizeof(ask), "k=%s&t=%08lX&inbox=1&fw=%.*s", hirn::storedHash().c_str(),
-           static_cast<unsigned long>(todos::listHash()), static_cast<int>(versionLen), version);
+  char ask[96];
+  snprintf(ask, sizeof(ask), "inbox=1&fw=%.*s", static_cast<int>(versionLen), version);
   std::string query = ask;
+  char hashes[64] = "";
+  if (!bridgeBrought) {
+    snprintf(hashes, sizeof(hashes), "&t=%08lX&k=%s", static_cast<unsigned long>(todos::listHash()),
+             hirn::storedHash().c_str());
+  }
   if (askPhoto) {
     const std::string stored = dayphoto::storedDate();
     char size[24];
@@ -458,7 +465,13 @@ SyncStatus wifiVisit(CalendarState& state, const std::vector<WeekEntry>& window,
   char have[10];
   snprintf(have, sizeof(have), "%08lX", static_cast<unsigned long>(indexHash(index, monday)));
   std::string body;
-  SyncStatus weeks = wifisync::fetchWeeks(monday, 1, body, have, query);
+  SyncStatus weeks = wifisync::fetchWeeks(monday, 1, body, have, query + hashes, shouldAbort);
+  if (weeks == SyncStatus::OutOfMemory && !bridgeBrought) {
+    // Too big with the Brain's notes: once more without them, so the rest still comes.
+    LOG_ERR("DSK", "Sync answer too large, again without the Brain's notes");
+    snprintf(hashes, sizeof(hashes), "&t=%08lX", static_cast<unsigned long>(todos::listHash()));
+    weeks = wifisync::fetchWeeks(monday, 1, body, have, query + hashes, shouldAbort);
+  }
   if (weeks != SyncStatus::NewPayload && weeks != SyncStatus::Unchanged) return weeks;
   if (weeks == SyncStatus::NewPayload) {
     std::vector<WeekFrame> frames;
@@ -474,7 +487,7 @@ SyncStatus wifiVisit(CalendarState& state, const std::vector<WeekEntry>& window,
       if (e.tag == 'K') hirn::storeJson(e.data, e.len, shouldAbort);
       if (e.tag == 'I') inbox = true;
       if (e.tag == 'A') photo.assign(e.data, e.len);
-      if (e.tag == 'F') firmware.assign(e.data, std::find(e.data, e.data + e.len, '\t'));
+      if (e.tag == 'F') firmware.assign(e.data, std::find(e.data, e.data + e.len, '\t'));  // the URL is not used
     }
     std::string().swap(body);
     if (inbox && !(shouldAbort && shouldAbort())) noteInbox(state, wifisync::fetchInbox(shouldAbort));
@@ -482,7 +495,7 @@ SyncStatus wifiVisit(CalendarState& state, const std::vector<WeekEntry>& window,
     if (!firmware.empty()) state.latestFirmware = firmware;
   }
   if (!otherWeeks) return weeks;
-  const SyncStatus rest = fetchWindowOverWifi(window, index, shouldAbort);
+  const SyncStatus rest = fetchOtherWeeksOverWifi(window, index, shouldAbort);
   if (rest == SyncStatus::Unchanged) return weeks;
   if (rest == SyncStatus::NewPayload && weeks == SyncStatus::StoreFailed) return weeks;
   return rest;
@@ -712,7 +725,7 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
     state.lastWifiResult = -1;
     const bool askPhoto = photoWanted();
     if (wifisync::join(shouldAbort, "sync")) {
-      viaWifi = wifiVisit(state, window, index, today, askPhoto, true, newPhoto, shouldAbort);
+      viaWifi = wifiVisit(state, window, index, today, askPhoto, true, false, newPhoto, shouldAbort);
       const int http = wifisync::lastHttpStatus();
       state.lastWifiResult = static_cast<int16_t>(http > 0 ? http : -2);
     }
@@ -750,18 +763,20 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   state.payloadHash = weekSetHash(windowOf(today, index));
   state.lastStatus = static_cast<uint8_t>(r.status);
   // The bridge brought the weeks, the Brain's notes and the to-dos. Wi-Fi only
-  // for what it cannot: taps to send, waiting files, today's picture (with the
-  // same cadence as the Wi-Fi sync: hourly, or now when the user asked).
+  // for what it cannot: files it announced (at once), taps to send and today's
+  // picture (with the Wi-Fi cadence: hourly, or when the user asks, at most
+  // every 10 minutes).
   freePayload(r);  // stored above; the Wi-Fi visit needs the memory
   const bool bridgeAnswered = r.status == SyncStatus::NewPayload || r.status == SyncStatus::Unchanged;
   const bool inboxWaiting = r.inboxFiles > 0;
-  const bool tapsWaiting = todos::pending() > 0;
-  const bool photoVisit = wifiDue && photoWanted();
-  if (bridgeAnswered && (inboxWaiting || tapsWaiting || photoVisit) && wifisync::configured()) {
+  const bool cadence = wifi == WifiFallback::Now ? now - state.lastWifiEpoch >= kUserWifiGapSec : wifiDue;
+  const bool tapsVisit = cadence && todos::pending() > 0;
+  const bool photoVisit = cadence && photoWanted();
+  if (bridgeAnswered && (inboxWaiting || tapsVisit || photoVisit) && wifisync::configured()) {
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
-    if (photoVisit) state.lastWifiEpoch = now;  // the cadence counts this visit
+    state.lastWifiEpoch = now;  // the cadence counts this visit
     if (wifisync::join(shouldAbort, "extras")) {
-      const SyncStatus extra = wifiVisit(state, window, index, today, photoVisit, false, newPhoto, shouldAbort);
+      const SyncStatus extra = wifiVisit(state, window, index, today, photoVisit, false, true, newPhoto, shouldAbort);
       if ((newPhoto || extra == SyncStatus::NewPayload) && forceRedraw) *forceRedraw = true;
     }
     wifisync::leave();

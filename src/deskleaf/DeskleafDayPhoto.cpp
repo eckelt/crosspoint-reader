@@ -53,6 +53,13 @@ bool storeFromSync(const std::string& today, const std::string& infoLine) {
     return false;
   }
   Storage.ensureDirectoryExists(kDir);
+  if (info.occasion == "-") {
+    std::lock_guard<std::mutex> lock(g_files);
+    Storage.remove(kBmpPath);
+    Storage.writeFile(kInfoPath, String((infoLine + "\n").c_str()));
+    LOG_INF("DSK", "Day photo: none today");
+    return false;
+  }
   char path[64];
   std::snprintf(path, sizeof(path), "/display/art?w=%d&h=%d&bits=1", kWidth, kHeight);
   const int got = wifisync::getFile(path, kTmpPath);
@@ -78,7 +85,9 @@ feed::ArtCrop drawForToday(const GfxRenderer& r, const std::string& today, const
                            const int y, const int w, const int h, std::string& credit) {
   std::lock_guard<std::mutex> lock(g_files);
   feed::ArtInfo info;
-  if (!readInfo(info) || info.date != today || !feed::artShown(true, hasBars, info.occasion)) return {};
+  if (!readInfo(info) || info.date != today || info.occasion == "-" || !feed::artShown(true, hasBars, info.occasion)) {
+    return {};
+  }
   HalFile file;
   if (!Storage.openFileForRead("DSK", kBmpPath, file)) return {};
   Bitmap bmp(file);

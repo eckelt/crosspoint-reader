@@ -158,14 +158,6 @@ static void testSettle() {
   CHECK(q.size() == 1 && !q[0].done);
 }
 
-static void testVisitDue() {
-  CHECK(!todoVisitDue(false, true, 0, 100000));
-  CHECK(todoVisitDue(true, true, 0, 15 * 60));
-  CHECK(!todoVisitDue(true, true, 1, 15 * 60));
-  CHECK(!todoVisitDue(false, false, 0, 3 * 3600 - 1));
-  CHECK(todoVisitDue(false, false, 0, 3 * 3600));
-}
-
 static void testArt() {
   ArtInfo info;
   CHECK(parseArtInfo("2026-12-26\tweihnachten\tFoto: Ann Lee \xC2\xB7 CC BY-SA 2.0\n", info));
@@ -211,7 +203,6 @@ int runFeedTests() {
   testArt();
   testChecklist();
   testSettle();
-  testVisitDue();
   testInboxListing();
   testTodoParsing();
   testTodoQueue();

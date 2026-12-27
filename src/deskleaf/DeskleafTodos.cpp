@@ -7,7 +7,6 @@
 #include <Logging.h>
 
 #include <cstdlib>
-#include <ctime>
 #include <mutex>
 #include <vector>
 
@@ -18,7 +17,6 @@ namespace {
 constexpr const char* kDir = "/.crosspoint/deskleaf";
 constexpr const char* kListPath = "/.crosspoint/deskleaf/todos.txt";
 constexpr const char* kQueuePath = "/.crosspoint/deskleaf/todo-queue.txt";
-constexpr const char* kAttemptPath = "/.crosspoint/deskleaf/todo-attempt.txt";
 constexpr size_t kMaxList = 8 * 1024;  // 15 items of short text
 constexpr size_t kMaxSends = 32;       // bounds the loop when taps keep coming
 
@@ -46,7 +44,6 @@ void saveQueue(const std::vector<feed::TodoChange>& queue) {
   }
 }
 
-int64_t now() { return static_cast<int64_t>(time(nullptr)); }
 }  // namespace
 
 bool load(feed::TodoList& list) {
@@ -72,15 +69,11 @@ size_t pending() {
   return loadQueue().size();
 }
 
-bool wanted(const std::string& todayIso, const bool userIsLooking) {
+bool wanted(const std::string& todayIso) {
   feed::TodoList stored;
   const bool today = feed::parseTodos(readText(kListPath), stored) && stored.date >= todayIso;
-  const bool taps = pending() > 0;
-  if (userIsLooking) return taps || !today;
-  return feed::todoVisitDue(taps, today, std::atoll(readText(kAttemptPath).c_str()), now());
+  return pending() > 0 || !today;
 }
-
-void noteAttempt() { writeText(kAttemptPath, std::to_string(now())); }
 
 bool storeList(const std::string& text) {
   feed::TodoList list;

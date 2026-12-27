@@ -85,10 +85,6 @@ void applyQueue(TodoList& list, std::vector<TodoChange>& queue);
 // change needs its reverse queued.
 void settleChange(std::vector<TodoChange>& queue, const TodoChange& change, bool sent);
 
-// A Wi-Fi visit for the to-dos is due: taps wait (retry after 15 min) or the
-// stored list is not today's (retry after 3 h). Times in epoch seconds.
-bool todoVisitDue(bool tapsWaiting, bool listIsToday, int64_t lastAttempt, int64_t now);
-
 // What one GET .../done or .../undo answer means for the queue.
 enum class SendOutcome : uint8_t {
   Sent,   // 200 with the expected "<id>\t<state>": drop the change
@@ -105,7 +101,8 @@ std::string shortGermanDate(const std::string& iso);
 
 // --- Free-day picture (GET /display/art) --------------------------------------
 
-// "<date>\t<occasion>\t<credit>\n" from /display/art/info.
+// "<date>\t<occasion>\t<credit>" from the A frame of /display/sync; occasion and
+// credit "-" mean the worker has no picture that day.
 struct ArtInfo {
   std::string date;      // YYYY-MM-DD, the worker's today (Berlin)
   std::string occasion;  // weihnachten | silvester | ostern | winter | ...

@@ -152,7 +152,7 @@ static bool joinAny(const AbortCheck shouldAbort) {
 }
 
 SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& body, const std::string& have,
-                      const std::string& ask) {
+                      const std::string& ask, const AbortCheck shouldAbort) {
   std::string token, base;
   if (!readConfig(token, base)) return SyncStatus::BridgeNotFound;
   std::string url = base + "/display/sync?weeks=" + std::to_string(weeks);
@@ -161,9 +161,14 @@ SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& b
   if (!ask.empty()) url += "&" + ask;
   body.clear();
   bool tooLarge = false;
+  bool aborted = false;
   const bool ok = HttpDownloader::fetchUrl(
       url,
       [&](const uint8_t* data, size_t len) {
+        if (shouldAbort && shouldAbort()) {
+          aborted = true;
+          return false;
+        }
         if (body.size() + len > kMaxBody) {
           tooLarge = true;
           return false;
@@ -173,6 +178,7 @@ SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& b
       },
       "", "", {{"Authorization", "Bearer " + token}});
   g_lastHttp = HttpDownloader::lastStatus();
+  if (aborted) return SyncStatus::Aborted;
   if (tooLarge) return SyncStatus::OutOfMemory;
   if (!ok) {
     LOG_ERR("DSK", "Wi-Fi fallback: fetch failed (HTTP %d)", HttpDownloader::lastStatus());

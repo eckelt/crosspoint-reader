@@ -21,21 +21,16 @@ bool toggle(feed::TodoList& list, const std::string& id);
 // Taps not yet sent.
 size_t pending();
 
-// A Wi-Fi visit is worth it: taps are waiting, or the stored list is not
-// today's. Rate-limited by noteAttempt(), so a server without the endpoint or
-// a missing network does not keep the radio busy. A view the user is looking
-// at passes userIsLooking and skips the rate limit.
-bool wanted(const std::string& todayIso, bool userIsLooking = false);
+// Worth a visit while the user looks at the list: taps are waiting, or the
+// stored list is not today's.
+bool wanted(const std::string& todayIso);
 
-// Records a visit; call it before joining Wi-Fi for the to-dos.
-void noteAttempt();
-
-// Today's list as the bridge relays it (a T frame): stored like a fetched one,
-// taps on items no longer on it dropped. False when it does not parse.
+// Today's list as a T frame (from the bridge or /display/sync): stored like a
+// fetched one, taps on items no longer on it dropped. False when it does not parse.
 bool storeList(const std::string& text);
 
-// FNV-1a of the stored list for the WREQ line (0 without one), so the bridge
-// sends the list only when it changed.
+// FNV-1a of the stored list for the WREQ line and /display/sync (0 without
+// one), so the list comes only when it changed.
 uint32_t listHash();
 
 // With Wi-Fi up: sends the waiting taps in order. False after an abort.

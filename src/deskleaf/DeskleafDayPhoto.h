@@ -21,7 +21,9 @@ constexpr int kHeight = 640;
 std::string storedDate();
 
 // With Wi-Fi up, for an A frame ("<date>\t<occasion>\t<credit>"): downloads
-// the picture and stores it with that line. True when a new picture was stored.
+// the picture and stores it with that line. "<date>\t-\t-" (none today) is
+// stored without a picture, so the device stops asking for the day. True when
+// a new picture was stored.
 bool storeFromSync(const std::string& today, const std::string& infoLine);
 
 // Draws today's stored picture into the box (centred, cropped, never scaled)

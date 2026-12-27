@@ -1,7 +1,7 @@
 #pragma once
-// The Brain's notes for the calendar's detail view, a K frame of the worker's
-// /display/sync answer (JSON of /display/knowledge, over Wi-Fi or relayed by
-// the bridge), kept on the SD card in /.crosspoint/deskleaf/hirn: one file per
+// The Brain's notes for the calendar's detail view, a K frame (JSON of
+// /display/knowledge) from the bridge or the worker's /display/sync answer,
+// kept on the SD card in /.crosspoint/deskleaf/hirn: one file per
 // event and per linked note.
 // Formats: lib/DeskleafCalendar/include/DeskleafKnowledge.h.
 #include <string>

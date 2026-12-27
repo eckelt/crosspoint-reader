@@ -50,7 +50,7 @@ void TodayActivity::onEnter() {
   reload();
   // An old list or waiting taps: fetch right away, the stored list shows meanwhile.
   deskleaf::Date today{};
-  if (deskleaf::localToday(today) && deskleaf::todos::wanted(deskleaf::isoString(today), /*userIsLooking=*/true)) {
+  if (deskleaf::localToday(today) && deskleaf::todos::wanted(deskleaf::isoString(today))) {
     syncSoon(0);
   }
   requestUpdate();

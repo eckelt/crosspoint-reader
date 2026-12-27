@@ -235,13 +235,6 @@ void settleChange(std::vector<TodoChange>& queue, const TodoChange& change, cons
   if (sent) queue.push_back({change.id, !change.done});
 }
 
-bool todoVisitDue(const bool tapsWaiting, const bool listIsToday, const int64_t lastAttempt, const int64_t now) {
-  if (!tapsWaiting && listIsToday) return false;
-  constexpr int64_t kRetryWithTaps = 15 * 60;
-  constexpr int64_t kRetryStaleList = 3 * 3600;
-  return now - lastAttempt >= (tapsWaiting ? kRetryWithTaps : kRetryStaleList);
-}
-
 SendOutcome classifySend(const int httpStatus, const std::string& body, const TodoChange& change) {
   if (httpStatus == 200) {
     const std::string expected = change.id + (change.done ? "\tdone" : "\topen");
