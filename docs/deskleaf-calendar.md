@@ -44,8 +44,8 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   `src/deskleaf/FreeDayArtData.cpp` from it and widens the sides so the sky
   fades into the paper on the wider screen.
 - Multi-day events show on every day they cover. Timed ones keep their times
-  on the first day ("ab 09:00") and the last day ("bis 17:00"); fully covered
-  days in between and all-day events show as day bars. Not shown on
+  on a day they cover only in part ("ab 09:00", "bis 17:00"); days they fill
+  from 00:00 to 24:00 and all-day events show as day bars. Not shown on
   cover-grid home themes.
 - The app shows the stored calendar at once. Data older than an hour syncs on
   entry. The sync runs on a worker task (`deskleaf::bgsync`), so paging and

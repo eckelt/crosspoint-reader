@@ -157,11 +157,8 @@ Kind kindOf(const CalEvent& e) {
   return Kind::None;
 }
 
-// All-day, or timed but covering the whole date (the middle of a multi-day event).
-bool allDayOn(const CalEvent& e, const std::string& date) {
-  if (!e.coversDate(date)) return false;
-  return e.isAllDay || (e.startMinutesOn(date) <= 0 && e.endMinutesOn(date) >= 1440);
-}
+// A day bar on that date, as the calendar view draws it (CalEvent::barOn).
+bool allDayOn(const CalEvent& e, const std::string& date) { return e.coversDate(date) && e.barOn(date); }
 
 void addMerged(std::array<std::array<uint16_t, 2>, MAX_RANGES>& out, uint8_t& count,
                std::vector<std::array<uint16_t, 2>>& ranges) {

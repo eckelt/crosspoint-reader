@@ -116,6 +116,11 @@ static void testMultiDay() {
   std::vector<CalEvent> eve;
   CHECK(parsePayload(evening.data(), evening.size(), eve));
   CHECK(eve[0].barOn("2026-12-21") && !eve[0].barOn("2026-12-22"));
+  // One day from midnight to midnight: a bar.
+  const std::string oneDay = R"([{"start":"2026-12-21T00:00:00","end":"2026-12-22T00:00:00","subject":"Frei"}])";
+  std::vector<CalEvent> ev1;
+  CHECK(parsePayload(oneDay.data(), oneDay.size(), ev1));
+  CHECK(ev1[0].barOn("2026-12-21") && !ev1[0].barOn("2026-12-22"));
 }
 
 static void testPlatforms() {
