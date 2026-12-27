@@ -677,8 +677,9 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   int y = drawBars(r, d, kMargin, right - kMargin, top + 6, bottom, hits);
   // The next day's column: its weekday on top, then its all-day boxes beside today's.
   const int px = w - kMargin - kPeekW;
+  const int peekLabelY = top + 6;
   const int lh = r.getLineHeight(SMALL_FONT_ID);
-  if (peek) y = std::max(y, drawBars(r, nd, px, kPeekW, top + 6 + lh + 4, bottom, nullptr));
+  if (peek) y = std::max(y, drawBars(r, nd, px, kPeekW, peekLabelY + lh + 4, bottom, nullptr));
 
   if (d.timed.empty() && !peek) {
     // All-day boxes only (holiday, leave) or nothing: the free area gets a picture.
@@ -693,7 +694,7 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   drawAxis(r, a, kMargin + kAxisW - 6, w - kMargin);
   drawTimed(r, d, a, kMargin + kAxisW, right - (kMargin + kAxisW), hits);
   if (peek) {
-    drawPeek(r, events, next, a, top + 6, px, kPeekW);
+    drawPeek(r, events, next, a, peekLabelY, px, kPeekW);
     if (hits) hits->push_back({px - 4, top, kPeekW + 4 + kMargin, a.bottom - top, nullptr});
   }
   if (status.showNowLine && sameDate(day, today)) drawNowLine(r, a, kMargin + kAxisW - 10, right);

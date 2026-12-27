@@ -38,7 +38,7 @@ profiles (`-DDESKLEAF_CALENDAR=1`).
   20x20 from `scripts/deskleaf_icons`. Then time · organizer +attendees,
   location and notes; the Obsidian icon sits bottom right.
 - With the next-day peek on, a weekday shows the next day in a narrow column
-  on the right: its weekday on top, its all-day boxes beside today's, then its
+  on the right: its weekday and date on top, its all-day boxes beside today's, then its
   timed events on the shared hour axis. Today's all-day boxes stay over
   today's column.
 - A day (or weekend) without timed events (and without the next-day peek)
