@@ -11,15 +11,11 @@
 #include <memory>
 #include <new>
 
-#include "DeskleafWifiSync.h"
 
 namespace deskleaf::hirn {
 namespace {
 constexpr const char* kDir = "/.crosspoint/deskleaf/hirn";
 constexpr const char* kStampPath = "/.crosspoint/deskleaf/hirn-stamp.txt";  // "<hash>\n<epoch>"
-constexpr size_t kMaxBody = 96 * 1024;  // a month of termin notes; larger answers are refused
-constexpr int64_t kMinInterval = 3600;  // background visits
-constexpr int64_t kForcedGap = 5 * 60;   // the user is looking: still not on every open
 
 struct Stamp {
   std::string hash;
@@ -36,7 +32,6 @@ Stamp readStamp() {
   return s;
 }
 
-// Also after a failure, so a broken answer is not fetched again on every visit.
 void writeStamp(const std::string& hash, const int64_t at) {
   Storage.ensureDirectoryExists("/.crosspoint/deskleaf");
   Storage.writeFile(kStampPath, String((hash + "\n" + std::to_string(at)).c_str()));
@@ -54,30 +49,6 @@ bool readEntry(const char prefix, const std::string& key, const bool isNote, kno
 }
 bool store(const knowledge::Answer& answer, const Stamp& stamp, int64_t now, AbortCheck shouldAbort);
 }  // namespace
-
-bool fetchOverWifi(const bool force, const AbortCheck shouldAbort) {
-  if (shouldAbort && shouldAbort()) return false;
-  const Stamp stamp = readStamp();
-  const int64_t now = static_cast<int64_t>(time(nullptr));
-  if (now - stamp.at < (force ? kForcedGap : kMinInterval)) return false;
-
-  std::string body;
-  const int status = wifisync::getText("/display/knowledge", body, kMaxBody, shouldAbort);
-  if (status != 200) {
-    LOG_ERR("DSK", "Hirn: fetch failed (HTTP %d)", status);
-    if (!(shouldAbort && shouldAbort())) writeStamp(stamp.hash, now);
-    return false;
-  }
-  // Parsed once, then the body goes: the files are written one at a time.
-  auto answer = std::unique_ptr<knowledge::Answer>(new (std::nothrow) knowledge::Answer());
-  if (!answer || !answer->parse(body.data(), body.size())) {
-    LOG_ERR("DSK", "Hirn: answer does not parse (%u bytes)", static_cast<unsigned>(body.size()));
-    writeStamp(stamp.hash, now);
-    return false;
-  }
-  std::string().swap(body);
-  return store(*answer, stamp, now, shouldAbort);
-}
 
 bool storeJson(const char* json, const size_t len, const AbortCheck shouldAbort) {
   auto answer = std::unique_ptr<knowledge::Answer>(new (std::nothrow) knowledge::Answer());
@@ -125,8 +96,6 @@ bool store(const knowledge::Answer& answerRef, const Stamp& stamp, const int64_t
   return true;
 }
 }  // namespace
-
-bool due() { return static_cast<int64_t>(time(nullptr)) - readStamp().at >= kForcedGap; }
 
 bool forEvent(const CalEvent& event, knowledge::Entry& out) {
   return readEntry('e', knowledge::eventKey(event.start, event.subject), false, out);

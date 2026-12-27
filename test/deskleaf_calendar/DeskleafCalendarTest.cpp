@@ -365,6 +365,17 @@ static void testWeekSync() {
     CHECK(parseWeekFrames(onlyExtras.data(), onlyExtras.size(), weeks, &extras) && weeks.empty() && extras.size() == 1);
     const std::string badExtra = "K:99\n{}\n";
     CHECK(!parseWeekFrames(badExtra.data(), badExtra.size(), weeks, &extras));
+    // /display/sync: picture, inbox and firmware frames too; a cut-off answer keeps what came.
+    const std::string sync = "W:2026-11-02:2\n[]\nT:3\n#x\n\nA:5\nd\to\tc\nF:7\n2.0.9\tu\nI:99\nab";
+    extras.clear();
+    weeks.clear();
+    CHECK(!parseWeekFrames(sync.data(), sync.size(), weeks, &extras));
+    CHECK(weeks.size() == 1 && extras.size() == 3);
+    CHECK(extras.size() == 3 && extras[1].tag == 'A' && std::string(extras[1].data, extras[1].len) == "d\to\tc");
+    CHECK(extras.size() == 3 && extras[2].tag == 'F' && std::string(extras[2].data, extras[2].len) == "2.0.9\tu");
+    const std::string notAFrame = "w:2\nab\n";  // lower case: not a tag
+    extras.clear();
+    CHECK(!parseWeekFrames(notAFrame.data(), notAFrame.size(), weeks, &extras) && extras.empty());
   }
 
   // A multi-day event repeats in both weeks; merging keeps one.

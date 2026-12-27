@@ -75,12 +75,21 @@ without stored notes) or the to-do hash (FNV-1a of the stored list) differs
 from the worker's, the bridge appends `K:<n>\n<JSON>\n` and `T:<n>\n<list>\n`
 after the weeks, so the device needs no Wi-Fi visit for them.
 
-Without the bridge the device fetches the same 40-week window over Wi-Fi
-itself (hourly, or at once when the calendar is opened), in parts of up to six
-weeks: this week and the ones ahead first, the past last. Each request sends
+Without the bridge (hourly, or at once when the user starts a sync) one Wi-Fi
+visit brings everything. It sends the waiting to-do taps first, then asks
+`GET /display/sync` for this week plus `k=<Brain hash>&t=<to-do hash>&inbox=1&fw=<a.b.c>`
+(and `art=<stored date or ->&artsize=480x640x1` while today could show a
+picture, see "Free-day photo"). The answer holds the week frame if this week
+changed, then only the parts that are new, in this order: T (to-dos), I (inbox
+listing; the files are downloaded after), K (Brain notes), A (picture info;
+the picture is downloaded after), F (a newer firmware). A cut-off answer
+keeps the frames that came. After that the other weeks follow in parts of up
+to six weeks: the ones ahead first, the past last. Each request sends
 `have=<HASH8>,<HASH8>,...`, the stored hash per week, and the worker answers
 only with the weeks that differ; an unchanged window is an empty body, so
-nothing is written and nothing redrawn. Entries marked free in the calendar
+nothing is written and nothing redrawn. With the bridge in reach, Wi-Fi is
+used only for what the bridge cannot bring: taps to send, files it announced,
+and today's picture (with the same cadence). Entries marked free in the calendar
 (`TRANSP:TRANSPARENT`) carry `isFree: true`.
 
 The X4 Pro notes the events only it sees (sleep screen redrawn, bridge not
@@ -177,13 +186,12 @@ at once.
 
 ## Notes from the Brain
 
-With the bridge in reach the notes come as K frames (see above). Otherwise,
-on each Wi-Fi visit (at most hourly; at most every 5 min while the calendar
-is open) the device fetches `GET /display/knowledge` without parameters: the
-worker's fixed window of last week and the four after it, the same the
-bridge relays, so both paths share one hash. It stores one file per event and per linked note
+The notes come as K frames, from the bridge or in the `/display/sync`
+answer, whenever their hash differs from the stored one: the JSON of
+`GET /display/knowledge` without parameters, the worker's fixed window of last
+week and the four after it, so both paths share one hash. It stores one file per event and per linked note
 in `/.crosspoint/deskleaf/hirn/` (`e-<hash>.txt`, `n-<hash>.txt`) and the
-answer's hash plus fetch time in `hirn-stamp.txt`; an unchanged hash leaves
+answer's hash plus store time in `hirn-stamp.txt`; an unchanged hash leaves
 `hirn/` untouched. An event's key is its start (`YYYY-MM-DDTHH:MM`) and title.
 
 The event detail page shows the termin note under "Aus dem Hirn" after the
@@ -194,21 +202,17 @@ Only one level: a card links nowhere.
 
 ## Free-day photo
 
-The device fetches a photo for today only when today could show it: no timed
-events, and all-day boxes or one of the worker's holidays (24–26 Dec, 31 Dec,
-1 Jan, Good Friday to Easter Monday). Then, once a day during a Wi-Fi visit (a
-visit of its own when the bridge is in reach), it asks the worker for
-`GET /display/art?w=480&h=640&bits=1` and then `GET /display/art/info` with the
-same parameters (`<date>\t<occasion>\t<credit>`), so the credit belongs to the
-picture. The picture is an openly licensed photo from Openverse for the
+The device asks for today's picture only when today could show it: none
+stored for today yet, no timed events, and all-day boxes or one of the
+worker's holidays (24–26 Dec, 31 Dec, 1 Jan, Good Friday to Easter Monday).
+The `/display/sync` answer then announces it as an A frame
+(`<date>\t<occasion>\t<credit>`), and the device downloads
+`GET /display/art?w=480&h=640&bits=1`, the same picture the info belongs to.
+The picture is a freely licensed photo from Wikimedia Commons for the
 occasion (Christmas, New Year, Easter, else the season), dithered to black and
-white. The device keeps `dayphoto.bmp`, `dayphoto.txt` (the info line) and
-`dayphoto-stamp.txt` (last try and a day the worker had none) in
-`/.crosspoint/deskleaf/`. A try counts before joining Wi-Fi, so a failed
-download or no network in range is retried after 3 hours; a 404 from the
-worker (no picture today) ends the tries for the day. A sync the user starts
-(long press, or opening the calendar or plan when that syncs) tries again
-after 10 minutes, even after a 404, at most once per sync. The calendar shows the
+white. The device keeps `dayphoto.bmp` and `dayphoto.txt` (the info line) in
+`/.crosspoint/deskleaf/`. There is no timer of its own: every sync asks again
+until a picture is stored. The calendar shows the
 photo only for the shown day or weekend that includes today, cropped to the
 free area, with the credit in its bottom right corner. A new photo redraws the
 calendar and the sleep screen.

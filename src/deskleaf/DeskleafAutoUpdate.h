@@ -1,7 +1,7 @@
 #pragma once
 // Automatic firmware updates for the calendar device. The bridge announces the
-// newest release in its BLE answer (FW:<version>); without the bridge the
-// hourly Wi-Fi fallback asks GitHub itself. A newer version is installed over
+// newest release in its BLE answer (FW:<version>); over Wi-Fi the worker's
+// /display/sync answer does (F frame). A newer version is installed over
 // Wi-Fi on a timer wake or while the calendar is open, never while reading or
 // with less than 30 % battery off the charger.
 //
@@ -18,9 +18,6 @@ namespace deskleaf::autoupdate {
 
 // a.b.c of `candidate` is newer than the running firmware.
 bool isNewer(const std::string& candidate);
-
-// Newest release on GitHub, "" when unknown. Needs Wi-Fi to be up.
-std::string newestRelease();
 
 // The announced release is newer, the battery allows it and the last attempt is
 // more than an hour ago.

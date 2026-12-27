@@ -151,12 +151,14 @@ static bool joinAny(const AbortCheck shouldAbort) {
   return false;
 }
 
-SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& body, const std::string& have) {
+SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& body, const std::string& have,
+                      const std::string& ask) {
   std::string token, base;
   if (!readConfig(token, base)) return SyncStatus::BridgeNotFound;
-  std::string url = base + "/display/weeks?weeks=" + std::to_string(weeks);
+  std::string url = base + "/display/sync?weeks=" + std::to_string(weeks);
   if (!monday.empty()) url += "&monday=" + monday;
   if (!have.empty()) url += "&have=" + have;
+  if (!ask.empty()) url += "&" + ask;
   body.clear();
   bool tooLarge = false;
   const bool ok = HttpDownloader::fetchUrl(
@@ -176,7 +178,7 @@ SyncStatus fetchWeeks(const std::string& monday, const int weeks, std::string& b
     LOG_ERR("DSK", "Wi-Fi fallback: fetch failed (HTTP %d)", HttpDownloader::lastStatus());
     return HttpDownloader::lastStatus() == 0 ? SyncStatus::ConnectFailed : SyncStatus::Timeout;
   }
-  LOG_INF("DSK", "Wi-Fi fallback: %u bytes of week frames", static_cast<unsigned>(body.size()));
+  LOG_INF("DSK", "Wi-Fi sync: %u bytes", static_cast<unsigned>(body.size()));
   return body.empty() ? SyncStatus::Unchanged : SyncStatus::NewPayload;
 }
 

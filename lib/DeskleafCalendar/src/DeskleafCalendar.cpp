@@ -612,8 +612,8 @@ bool parseWeekFrames(const char* body, const size_t len, std::vector<WeekFrame>&
                      std::vector<ExtraFrame>* extras) {
   size_t pos = 0;
   while (pos < len) {
-    // "K:<n>\n" / "T:<n>\n": the Brain's notes and the to-do list.
-    if (len - pos >= 4 && (body[pos] == 'K' || body[pos] == 'T') && body[pos + 1] == ':') {
+    // "<tag>:<n>\n" for every tag but W: the parts of /display/sync (K, T, A, I, F).
+    if (len - pos >= 4 && body[pos] >= 'A' && body[pos] <= 'Z' && body[pos] != 'W' && body[pos + 1] == ':') {
       size_t p = pos + 2;
       size_t n = 0;
       if (!frameLength(body, len, p, n)) return false;

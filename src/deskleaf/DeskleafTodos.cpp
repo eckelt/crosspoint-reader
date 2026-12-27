@@ -111,7 +111,7 @@ uint32_t listHash() {
   return h;
 }
 
-bool syncOverWifi(const AbortCheck shouldAbort) {
+bool sendTaps(const AbortCheck shouldAbort) {
   // One change at a time against the queue as it is now: taps keep working meanwhile.
   for (size_t sends = 0; sends < kMaxSends; ++sends) {
     if (shouldAbort && shouldAbort()) return false;
@@ -135,7 +135,11 @@ bool syncOverWifi(const AbortCheck shouldAbort) {
     feed::settleChange(queue, change, outcome == feed::SendOutcome::Sent);
     saveQueue(queue);
   }
-  if (shouldAbort && shouldAbort()) return false;
+  return !(shouldAbort && shouldAbort());
+}
+
+bool syncOverWifi(const AbortCheck shouldAbort) {
+  if (!sendTaps(shouldAbort)) return false;
   std::string body;
   const int status = wifisync::getText("/display/todos", body, kMaxList);
   feed::TodoList list;

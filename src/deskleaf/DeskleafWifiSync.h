@@ -20,11 +20,13 @@ bool configured();
 // to measure what Wi-Fi costs the battery.
 bool join(AbortCheck shouldAbort, const char* purpose = "sync");
 
-// Week frames for `weeks` weeks from `monday` ("YYYY-MM-DD"; "" = this week),
-// into `body`. With `have` (the stored hashes, "HASH8,HASH8,..." one per week)
-// only the weeks that differ come back: Unchanged when none does, else
-// NewPayload; otherwise why not.
-SyncStatus fetchWeeks(const std::string& monday, int weeks, std::string& body, const std::string& have = "");
+// The worker's /display/sync answer into `body`: week frames for `weeks` weeks
+// from `monday` ("YYYY-MM-DD"; "" = this week), then the extra frames that
+// `ask` (more query parameters, "k=..&t=..") asks for. With `have` (the stored
+// hashes, "HASH8,HASH8,..." one per week) only the weeks that differ come
+// back. Unchanged when the answer is empty, else NewPayload; otherwise why not.
+SyncStatus fetchWeeks(const std::string& monday, int weeks, std::string& body, const std::string& have = "",
+                      const std::string& ask = "");
 
 // HTTP status of the last fetchWeeks(), 0 when the worker never answered.
 int lastHttpStatus();

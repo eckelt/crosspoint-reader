@@ -198,20 +198,6 @@ static void testArt() {
   CHECK(!artShown(true, false, "winter"));    // an ordinary free day keeps the motif
   CHECK(!artShown(false, true, "weihnachten"));
 
-  CHECK(!artVisitDue("2026-12-26", "", "2026-12-26", 0, 100000, false));
-  CHECK(artVisitDue("2026-12-25", "", "2026-12-26", 0, 3 * 3600, false));
-  CHECK(!artVisitDue("", "", "2026-12-26", 1, 3 * 3600, false));
-  CHECK(artVisitDue("", "", "2026-12-26", 0, 3 * 3600, false));
-  CHECK(!artVisitDue("", "2026-12-26", "2026-12-26", 0, 100000, false));  // the worker has none today
-  CHECK(artVisitDue("", "2026-12-25", "2026-12-26", 0, 100000, false));
-  // The user started the sync: settled day ignored, 10 minutes between tries.
-  CHECK(artVisitDue("", "2026-12-26", "2026-12-26", 1000, 1000 + 600, true));
-  CHECK(!artVisitDue("", "", "2026-12-26", 1000, 1000 + 599, true));
-  CHECK(!artVisitDue("2026-12-26", "", "2026-12-26", 0, 100000, true));
-  // The clock went back past the last try: no waiting for it to catch up.
-  CHECK(artVisitDue("", "", "2026-12-26", 5000, 2000, false));
-  CHECK(artVisitDue("", "", "2026-12-26", 5000, 2000, true));
-  CHECK(!artVisitDue("", "2026-12-26", "2026-12-26", 5000, 2000, false));
 
   const ArtCrop full = artCrop(480, 640, 480, 500);
   CHECK(full.srcX == 0 && full.srcY == 70 && full.w == 480 && full.h == 500);

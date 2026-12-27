@@ -190,10 +190,12 @@ struct WeekFrame {
   const char* json;  // points into the body; not NUL-terminated
   size_t len;
 };
-// After the weeks the bridge may add "K:<n>\n<n bytes>\n" (the Brain's notes,
-// JSON of /display/knowledge) and "T:<n>\n<n bytes>\n" (today's to-do list).
+// After the weeks come "<tag>:<n>\n<n bytes>\n" frames (worker /display/sync,
+// also relayed by the bridge): K the Brain's notes (JSON of /display/knowledge),
+// T today's to-do list, A the day's picture info, I the inbox listing, F a
+// newer firmware ("<version>\t<url>"). Any other letter but W is kept too.
 struct ExtraFrame {
-  char tag;          // 'K' or 'T'
+  char tag;          // 'A'..'Z' except 'W'
   const char* data;  // points into the body; not NUL-terminated
   size_t len;
 };

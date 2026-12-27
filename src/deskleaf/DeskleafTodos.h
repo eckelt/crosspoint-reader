@@ -38,6 +38,9 @@ bool storeList(const std::string& text);
 // sends the list only when it changed.
 uint32_t listHash();
 
+// With Wi-Fi up: sends the waiting taps in order. False after an abort.
+bool sendTaps(AbortCheck shouldAbort);
+
 // With Wi-Fi up: sends the waiting taps in order, then fetches the list.
 // True when a new list was stored.
 bool syncOverWifi(AbortCheck shouldAbort);

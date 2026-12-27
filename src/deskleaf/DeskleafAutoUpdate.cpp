@@ -57,12 +57,6 @@ bool isNewer(const std::string& candidate) {
   return c > z;
 }
 
-std::string newestRelease() {
-  OtaUpdater ota;
-  if (ota.checkForUpdate() != OtaUpdater::OK) return {};
-  return ota.getLatestVersion();
-}
-
 bool due(const std::string& announced, const int64_t lastAttempt) {
   if (announced.empty() || !isNewer(announced)) return false;
   if (static_cast<int64_t>(time(nullptr)) - lastAttempt < kRetrySeconds) return false;

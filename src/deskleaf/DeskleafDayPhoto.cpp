@@ -9,8 +9,6 @@
 #include <Logging.h>
 
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -23,31 +21,9 @@ constexpr const char* kDir = "/.crosspoint/deskleaf";
 constexpr const char* kBmpPath = "/.crosspoint/deskleaf/dayphoto.bmp";
 constexpr const char* kTmpPath = "/.crosspoint/deskleaf/dayphoto.tmp";
 constexpr const char* kInfoPath = "/.crosspoint/deskleaf/dayphoto.txt";  // the worker's info line
-// "<epoch of the last try>\n<day the worker had no picture for>"
-constexpr const char* kStampPath = "/.crosspoint/deskleaf/dayphoto-stamp.txt";
 
 // The sync task replaces the files while the calendar may draw them.
 std::mutex g_files;
-
-struct Stamp {
-  int64_t at = 0;
-  std::string settled;
-};
-
-Stamp readStamp() {
-  Stamp s;
-  if (!Storage.exists(kStampPath)) return s;
-  const std::string text = Storage.readFile(kStampPath).c_str();
-  s.at = std::atoll(text.c_str());
-  const size_t nl = text.find('\n');
-  if (nl != std::string::npos) s.settled = text.substr(nl + 1);
-  return s;
-}
-
-void writeStamp(const Stamp& s) {
-  Storage.ensureDirectoryExists(kDir);
-  Storage.writeFile(kStampPath, String((std::to_string(s.at) + "\n" + s.settled).c_str()));
-}
 
 bool readInfo(feed::ArtInfo& out) {
   if (!Storage.exists(kInfoPath)) return false;
@@ -62,51 +38,26 @@ bool validBmp(const char* path) {
   return bmp.parseHeaders() == BmpReaderError::Ok && bmp.is1Bit() && bmp.getWidth() == kWidth &&
          bmp.getHeight() == kHeight;
 }
-
-// The worker has no picture for today (404 no_art): no more visits today.
-void settle(const std::string& today) {
-  Stamp s = readStamp();
-  s.settled = today;
-  writeStamp(s);
-}
 }  // namespace
 
-bool due(const std::string& today, const bool userAsked) {
+std::string storedDate() {
+  std::lock_guard<std::mutex> lock(g_files);
   feed::ArtInfo info;
-  const std::string stored = readInfo(info) ? info.date : std::string();
-  const Stamp s = readStamp();
-  return feed::artVisitDue(stored, s.settled, today, s.at, static_cast<int64_t>(time(nullptr)), userAsked);
+  return readInfo(info) ? info.date : std::string();
 }
 
-void noteAttempt() {
-  Stamp s = readStamp();
-  s.at = static_cast<int64_t>(time(nullptr));
-  writeStamp(s);
-}
-
-bool fetchOverWifi(const std::string& today, const AbortCheck shouldAbort) {
-  if (shouldAbort && shouldAbort()) return false;
-  Storage.ensureDirectoryExists(kDir);
-  // The picture first, then its info with the same parameters: the worker makes
-  // both in one go, so the credit belongs to this picture.
-  char query[48];
-  std::snprintf(query, sizeof(query), "?w=%d&h=%d&bits=1", kWidth, kHeight);
-  const int got = wifisync::getFile(std::string("/display/art") + query, kTmpPath);
-  if (got == 404) {
-    LOG_INF("DSK", "Day photo: none today");
-    settle(today);
+bool storeFromSync(const std::string& today, const std::string& infoLine) {
+  feed::ArtInfo info;
+  if (!feed::parseArtInfo(infoLine, info) || info.date != today) {
+    LOG_ERR("DSK", "Day photo: announced for another day or malformed");
     return false;
   }
+  Storage.ensureDirectoryExists(kDir);
+  char path[64];
+  std::snprintf(path, sizeof(path), "/display/art?w=%d&h=%d&bits=1", kWidth, kHeight);
+  const int got = wifisync::getFile(path, kTmpPath);
   if (got != 200 || !validBmp(kTmpPath)) {
     LOG_ERR("DSK", "Day photo: download failed (HTTP %d)", got);
-    Storage.remove(kTmpPath);
-    return false;
-  }
-  std::string line;
-  const int status = wifisync::getText(std::string("/display/art/info") + query, line, 512, shouldAbort);
-  feed::ArtInfo info;
-  if (status != 200 || !feed::parseArtInfo(line, info) || info.date != today) {
-    LOG_ERR("DSK", "Day photo: no info for %s (HTTP %d)", today.c_str(), status);
     Storage.remove(kTmpPath);
     return false;
   }
@@ -114,7 +65,7 @@ bool fetchOverWifi(const std::string& today, const AbortCheck shouldAbort) {
   // The info goes last: a picture without today's info is not shown.
   Storage.remove(kInfoPath);
   Storage.remove(kBmpPath);
-  if (!Storage.rename(kTmpPath, kBmpPath) || !Storage.writeFile(kInfoPath, String(line.c_str()))) {
+  if (!Storage.rename(kTmpPath, kBmpPath) || !Storage.writeFile(kInfoPath, String((infoLine + "\n").c_str()))) {
     LOG_ERR("DSK", "Day photo: not stored");
     Storage.remove(kTmpPath);
     return false;
