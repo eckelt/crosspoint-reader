@@ -105,6 +105,17 @@ static void testMultiDay() {
   std::vector<CalEvent> ev3;
   CHECK(parsePayload(three.data(), three.size(), ev3));
   CHECK(!ev3[0].barOn("2026-11-05") && ev3[0].barOn("2026-11-06") && !ev3[0].barOn("2026-11-07"));
+  // A stay from midnight to midnight: every day a bar, also the first and last one.
+  const std::string stay = R"([{"start":"2026-12-21T00:00:00","end":"2027-01-06T00:00:00","subject":"Urlaub"}])";
+  std::vector<CalEvent> evs;
+  CHECK(parsePayload(stay.data(), stay.size(), evs));
+  CHECK(evs[0].barOn("2026-12-21") && evs[0].barOn("2026-12-28") && evs[0].barOn("2027-01-05"));
+  CHECK(!evs[0].barOn("2026-12-20") && !evs[0].barOn("2027-01-06"));
+  // Ends at 18:00 on its last day: that day stays a timed block.
+  const std::string evening = R"([{"start":"2026-12-21T00:00:00","end":"2026-12-22T18:00:00","subject":"Reise"}])";
+  std::vector<CalEvent> eve;
+  CHECK(parsePayload(evening.data(), evening.size(), eve));
+  CHECK(eve[0].barOn("2026-12-21") && !eve[0].barOn("2026-12-22"));
 }
 
 static void testPlatforms() {

@@ -62,8 +62,8 @@ struct CalEvent {
   // (all-day DTEND, a timed event ending at midnight) does not reach that day.
   std::string lastDate() const;
   bool coversDate(const std::string& isoDate) const;
-  // Shown as a day bar on that date: all-day, or a day a timed multi-day event
-  // covers completely (neither its first nor its last day).
+  // Shown as a day bar on that date: all-day, or a day a timed event covers
+  // completely, 00:00 to 24:00 (also its first or last day).
   bool barOn(const std::string& isoDate) const;
   // The event's minutes on that date: 0 on a later day, 24*60 before a later end.
   int startMinutesOn(const std::string& isoDate) const;

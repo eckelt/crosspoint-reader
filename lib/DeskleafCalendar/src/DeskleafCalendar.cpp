@@ -286,7 +286,9 @@ std::string CalEvent::lastDate() const {
 }
 
 bool CalEvent::barOn(const std::string& isoDate) const {
-  return isAllDay || (startDate() < isoDate && isoDate < lastDate());
+  // A day the event fills from 00:00 to 24:00 is an all-day box, also its first
+  // or last day (a stay from Monday 00:00 to Wednesday 00:00).
+  return isAllDay || (coversDate(isoDate) && startMinutesOn(isoDate) == 0 && endMinutesOn(isoDate) == 24 * 60);
 }
 
 int CalEvent::startMinutesOn(const std::string& isoDate) const {
