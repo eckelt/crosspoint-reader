@@ -672,9 +672,9 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   const Date next = peekDay(day);
   const DaySplit nd = splitDay(events, next);
   const bool peek = status.peekNextDay && (!d.timed.empty() || !nd.timed.empty());
-  // With the next day beside it, the day's all-day boxes stay over its own column.
-  const int barsW = w - 2 * kMargin - (peek ? kPeekW + 8 : 0);
-  const int y = drawBars(r, d, kMargin, barsW, top + 6, bottom, hits);
+  // The day's column ends before the next day's; its all-day boxes stay over it.
+  const int right = w - kMargin - (peek ? kPeekW + 8 : 0);
+  const int y = drawBars(r, d, kMargin, right - kMargin, top + 6, bottom, hits);
 
   if (d.timed.empty() && !peek) {
     // All-day boxes only (holiday, leave) or nothing: the free area gets a picture.
@@ -687,7 +687,6 @@ void drawDay(const GfxRenderer& r, const std::vector<CalEvent>& events, const Da
   Axis a{y + 8 + (peek ? lh : 0), bottom - 6, 7, 17};
   widenHours(d, a.firstHour, a.lastHour);
   if (peek) widenHours(nd, a.firstHour, a.lastHour);
-  const int right = w - kMargin - (peek ? kPeekW + 8 : 0);
   drawAxis(r, a, kMargin + kAxisW - 6, w - kMargin);
   drawTimed(r, d, a, kMargin + kAxisW, right - (kMargin + kAxisW), hits);
   if (peek) {
