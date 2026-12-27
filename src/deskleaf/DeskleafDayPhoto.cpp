@@ -53,7 +53,7 @@ bool storeFromSync(const std::string& today, const std::string& infoLine) {
     return false;
   }
   Storage.ensureDirectoryExists(kDir);
-  if (info.occasion == "-") {
+  if (feed::artNone(info)) {
     std::lock_guard<std::mutex> lock(g_files);
     Storage.remove(kBmpPath);
     Storage.writeFile(kInfoPath, String((infoLine + "\n").c_str()));
@@ -85,7 +85,7 @@ feed::ArtCrop drawForToday(const GfxRenderer& r, const std::string& today, const
                            const int y, const int w, const int h, std::string& credit) {
   std::lock_guard<std::mutex> lock(g_files);
   feed::ArtInfo info;
-  if (!readInfo(info) || info.date != today || info.occasion == "-" || !feed::artShown(true, hasBars, info.occasion)) {
+  if (!readInfo(info) || info.date != today || feed::artNone(info) || !feed::artShown(true, hasBars, info.occasion)) {
     return {};
   }
   HalFile file;

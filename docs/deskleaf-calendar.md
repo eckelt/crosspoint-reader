@@ -88,9 +88,9 @@ to six weeks: the ones ahead first, the past last. Each request sends
 `have=<HASH8>,<HASH8>,...`, the stored hash per week, and the worker answers
 only with the weeks that differ; an unchanged window is an empty body, so
 nothing is written and nothing redrawn. With the bridge in reach, Wi-Fi is
-used only for what the bridge cannot bring: taps to send, files it announced,
-and today's picture (hourly, or when the user starts a sync at most every 10
-minutes). That visit sends the same `/display/sync` request without the to-do
+used only for what the bridge cannot bring: files it announced (at once), and
+taps to send and today's picture (hourly, or when the user starts a sync at
+most every 10 minutes). That visit sends the same `/display/sync` request without the to-do
 and Brain hashes, which the bridge already brought. Entries marked free in the calendar
 (`TRANSP:TRANSPARENT`) carry `isFree: true`.
 

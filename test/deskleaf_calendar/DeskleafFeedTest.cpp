@@ -172,6 +172,9 @@ static void testArt() {
   CHECK(!parseArtInfo("2026-12-26\twinter\tFoto: A\n2026-12-27\twinter\tFoto: B\n", untouched));
   CHECK(untouched.date == "x");
 
+  ArtInfo noPicture;
+  CHECK(parseArtInfo("2026-12-27\t-\t-\n", noPicture) && artNone(noPicture) && noPicture.date == "2026-12-27");
+  CHECK(!artNone(info));
   CHECK(artFestive("weihnachten") && artFestive("silvester") && artFestive("ostern"));
   CHECK(!artFestive("winter") && !artFestive(""));
 

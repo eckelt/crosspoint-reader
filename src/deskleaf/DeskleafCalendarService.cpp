@@ -59,7 +59,7 @@ constexpr size_t kMaxActivities = 500;
 constexpr size_t kMaxFile = 2 * 1024 * 1024;  // a week, the state or the legacy payload (PSRAM)
 // First refresh after the reader goes to sleep; later ones follow the schedule.
 constexpr uint32_t kFirstWakeMinutes = 2;
-// Wi-Fi fallback (DeskleafWifiSync.h): at most hourly from timer wakes, last week to two weeks ahead.
+// Wi-Fi sync (DeskleafWifiSync.h): at most hourly from timer wakes.
 constexpr int64_t kWifiFallbackIntervalSec = 60 * 60;
 constexpr int64_t kUserWifiGapSec = 10 * 60;  // bridge path: a user-started sync joins Wi-Fi at most this often
 
@@ -701,8 +701,9 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   // back; an unchanged window writes nothing and redraws nothing.
   const int64_t now = static_cast<int64_t>(time(nullptr));
   const bool bridgeMissing = r.status == SyncStatus::BridgeNotFound || r.status == SyncStatus::ConnectFailed;
-  const bool wifiDue = wifi == WifiFallback::Now ||
-                       (wifi == WifiFallback::Hourly && now - state.lastWifiEpoch >= kWifiFallbackIntervalSec);
+  // A visit stamped after `now` (the clock was set back since) does not hold the next one back.
+  const auto waited = [&](const int64_t gap) { return now < state.lastWifiEpoch || now - state.lastWifiEpoch >= gap; };
+  const bool wifiDue = wifi == WifiFallback::Now || (wifi == WifiFallback::Hourly && waited(kWifiFallbackIntervalSec));
   // Asking for today's picture is worth it only while today could show it
   // (stored weeks): none stored yet, no timed events, and all-day boxes or a holiday.
   const auto photoWanted = [&]() {
@@ -769,14 +770,16 @@ SyncStatus CalendarService::sync(CalendarState& state, bool* forceRedraw, AbortC
   freePayload(r);  // stored above; the Wi-Fi visit needs the memory
   const bool bridgeAnswered = r.status == SyncStatus::NewPayload || r.status == SyncStatus::Unchanged;
   const bool inboxWaiting = r.inboxFiles > 0;
-  const bool cadence = wifi == WifiFallback::Now ? now - state.lastWifiEpoch >= kUserWifiGapSec : wifiDue;
+  const bool cadence = wifi == WifiFallback::Now ? waited(kUserWifiGapSec) : wifiDue;
   const bool tapsVisit = cadence && todos::pending() > 0;
   const bool photoVisit = cadence && photoWanted();
   if (bridgeAnswered && (inboxWaiting || tapsVisit || photoVisit) && wifisync::configured()) {
     g_phase = static_cast<uint8_t>(SyncPhase::Wifi);
     state.lastWifiEpoch = now;  // the cadence counts this visit
+    // Wi-Fi is up anyway: the picture comes along on a visit for files too.
+    const bool askPhoto = photoVisit || photoWanted();
     if (wifisync::join(shouldAbort, "extras")) {
-      const SyncStatus extra = wifiVisit(state, window, index, today, photoVisit, false, true, newPhoto, shouldAbort);
+      const SyncStatus extra = wifiVisit(state, window, index, today, askPhoto, false, true, newPhoto, shouldAbort);
       if ((newPhoto || extra == SyncStatus::NewPayload) && forceRedraw) *forceRedraw = true;
     }
     wifisync::leave();

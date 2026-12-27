@@ -111,6 +111,9 @@ struct ArtInfo {
 // False for anything but one such line with a valid date and a credit.
 bool parseArtInfo(const std::string& text, ArtInfo& out);
 
+// The worker has no picture that day ("<date>\t-\t-").
+bool artNone(const ArtInfo& info);
+
 // A holiday (weihnachten, silvester, ostern) rather than just the season. A
 // day with nothing on it shows the built-in motif unless it is one.
 bool artFestive(const std::string& occasion);

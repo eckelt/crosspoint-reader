@@ -1,6 +1,7 @@
 #pragma once
 // Wi-Fi for the calendar sync: join a saved network and ask the Deskleaf
-// worker's GET /display/sync for the week frames and everything else new. Needs deskleaf-feed.txt in the SD root (or in /.crosspoint):
+// worker's GET /display/sync for the week frames and everything else new.
+// Needs deskleaf-feed.txt in the SD root (or in /.crosspoint):
 // the feed token on the first line, optionally the worker's base URL on the
 // second (default https://mcp.deskleaf.one).
 #include <string>

@@ -267,6 +267,8 @@ bool parseArtInfo(const std::string& text, ArtInfo& out) {
   return true;
 }
 
+bool artNone(const ArtInfo& info) { return info.occasion == "-"; }
+
 bool artFestive(const std::string& occasion) {
   return occasion == "weihnachten" || occasion == "silvester" || occasion == "ostern";
 }
