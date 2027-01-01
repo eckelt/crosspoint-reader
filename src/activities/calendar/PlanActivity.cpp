@@ -678,7 +678,9 @@ void PlanActivity::renderOverview() {
         if (bar.kind == deskleaf::plan::Bar::Kind::Gap) {
           renderer.fillRect(a.x, a.y, a.w, a.h, false);
         } else {
-          renderer.fillRoundedRect(a.x, a.y, a.w, a.h, std::clamp(a.h / 2, 1, 3),
+          // A third stays square towards own time: round corners would widen the gap there.
+          const bool roundLeft = a.x == bx;
+          renderer.fillRoundedRect(a.x, a.y, a.w, a.h, std::clamp(a.h / 2, 1, 3), roundLeft, true, roundLeft, true,
                                    bar.kind == deskleaf::plan::Bar::Kind::Own ? Color::DarkGray : Color::LightGray);
         }
       }

@@ -139,7 +139,7 @@ std::vector<Block> blocks(const std::vector<Entry>& entries) {
 namespace {
 constexpr int MIN_BAR_H = 2;     // the shortest entry still shows
 constexpr int MIN_SHARED_H = 3;  // light gray dots sit on every other row: a third needs one more
-constexpr int GAP_X = 3;         // between own and partner time side by side
+constexpr int GAP_X = 2;         // between own and partner time side by side; even, see overviewBars
 constexpr int GAP_Y = 1;         // above and below partner time inside own time
 
 struct Span {
@@ -192,8 +192,11 @@ void overviewBars(const Day& day, const int fromMin, const int toMin, const Rect
   const size_t firstOwn = out.size();
   for (const Span& o : own) out.push_back({Bar::Kind::Own, {strip.x, o.y0, strip.w, o.y1 - o.y0}});
 
-  const int ownW = strip.w * 2 / 3;
-  const int thirdX = strip.x + ownW + GAP_X;
+  // Light gray has its dots on even columns only. With the third starting on
+  // one, the white between the two is GAP_X wide in every cell.
+  const int ownRight = (strip.x + strip.w * 2 / 3) / 2 * 2;
+  const int ownW = ownRight - strip.x;
+  const int thirdX = ownRight + GAP_X;
   const int thirdW = strip.x + strip.w - thirdX;
   if (thirdW <= 0) return;
   std::array<Bar, MAX_RANGES> thirds{};
@@ -220,7 +223,7 @@ void overviewBars(const Day& day, const int fromMin, const int toMin, const Rect
       const int y1 = std::min(o.y1, third.y1 + GAP_Y);
       // Side by side all along: a bar of its own width keeps its round corners.
       if (y0 == o.y0 && y1 == o.y1) out[firstOwn + i].area.w = ownW;
-      out.push_back({Bar::Kind::Gap, {strip.x + ownW, y0, strip.w - ownW, y1 - y0}});
+      out.push_back({Bar::Kind::Gap, {ownRight, y0, strip.w - ownW, y1 - y0}});
     }
     // The whole entry, not just the shared part: beside own time it is the
     // third, elsewhere it lies on the partner's own full-width area.

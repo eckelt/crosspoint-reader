@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -173,8 +174,8 @@ constexpr uint16_t at(const int h, const int m = 0) { return static_cast<uint16_
 void overviewStrip() {
   const Rect strip{5, 9, 30, 52};  // 4 rows an hour
   const std::string own(30, 'o'), partner(30, 'p'), none(30, '.');
-  const std::string both = std::string(20, 'o') + "   " + std::string(7, 'p');
-  const std::string notch = std::string(20, 'o') + std::string(10, ' ');
+  const std::string both = std::string(19, 'o') + "  " + std::string(9, 'p');
+  const std::string notch = std::string(19, 'o') + std::string(11, ' ');
 
   {  // nothing planned
     CHECK(Canvas(stripDay({}, {}), strip).bars.empty());
@@ -201,12 +202,12 @@ void overviewStrip() {
   {  // own time inside partner time
     const Canvas c(stripDay({{at(12), at(13)}}, {{at(9), at(17)}}), strip);
     CHECK(c.row(at(11, 45)) == partner && c.row(at(12)) == both && c.row(at(12, 45)) == both);
-    CHECK(c.row(at(13)) == partner && c.count('o') == 4 * 20);
+    CHECK(c.row(at(13)) == partner && c.count('o') == 4 * 19);
   }
   {  // the same time: side by side, the own bar with its own width (round corners)
     const Canvas c(stripDay({{at(9), at(11)}}, {{at(9), at(11)}}), strip);
     CHECK(c.row(at(9)) == both && c.row(at(10, 45)) == both && c.row(at(11)) == none);
-    CHECK(c.bars.size() == 4 && c.bars[1].kind == Bar::Kind::Own && c.bars[1].area.w == 20);
+    CHECK(c.bars.size() == 4 && c.bars[1].kind == Bar::Kind::Own && c.bars[1].area.w == 19);
   }
   {  // all-day alone
     CHECK(Canvas(stripDay({}, {}, true), strip).count('o') == 30 * 52);
@@ -222,7 +223,7 @@ void overviewStrip() {
   }
   {  // both all-day
     const Canvas c(stripDay({}, {}, true, true), strip);
-    CHECK(c.at(0) == both && c.at(51) == both && c.count('o') == 20 * 52 && c.count('p') == 7 * 52);
+    CHECK(c.at(0) == both && c.at(51) == both && c.count('o') == 19 * 52 && c.count('p') == 9 * 52);
   }
   {  // several pieces: one partner entry across two own ones, a second one inside
     const Canvas c(stripDay({{at(8), at(10)}, {at(12), at(18)}}, {{at(9), at(13)}, {at(15), at(16)}}), strip);
@@ -238,24 +239,37 @@ void overviewStrip() {
     const Canvas c(stripDay({{at(5), at(8)}, {at(19), at(23)}}, {{at(5), at(7)}, {at(21), at(22)}}), strip);
     CHECK(c.at(0) == own && c.at(51) == own && c.count('p') == 0);
   }
+  // Light gray shows dots on even columns only: counted up to the first one, the
+  // white between the two is the same in every cell, wherever it starts.
+  for (int x = 0; x < 8; ++x) {
+    for (int w = 20; w <= 50; ++w) {
+      const Canvas c(stripDay({}, {}, true, true), {x, 0, w, 42});
+      const std::string row = c.at(20);
+      const int ownEnd = x + static_cast<int>(row.find_last_of('o')) + 1;
+      int dot = x + static_cast<int>(row.find('p'));
+      dot += dot % 2;
+      CHECK(dot - ownEnd == 2 && row.find_last_of('p') == row.size() - 1);
+      CHECK(std::abs(ownEnd - x - w * 2 / 3) <= 1);
+    }
+  }
   // Short ones in the narrowest strips (weekend, and beside a month name):
   // wherever they fall, both stay visible and apart.
   for (const int w : {20, 25, 32, 37, 50}) {
     for (int m = FROM; m < TO; m += 5) {
       const uint16_t a = static_cast<uint16_t>(m), b = static_cast<uint16_t>(m + 5);
-      const int third = w - w * 2 / 3 - 3;
+      const int left = w * 2 / 3 / 2 * 2, third = w - left - 2;
       const Rect s{0, 0, w, 42};
       for (const Canvas& c : {Canvas(stripDay({{FROM, TO}}, {{a, b}}), s), Canvas(stripDay({}, {{a, b}}, true), s)}) {
         CHECK(c.count('p') == 3 * third && c.apart());
       }
       const Canvas shortOwn(stripDay({{a, b}}, {{FROM, TO}}), s);
-      CHECK(shortOwn.count('o') == 2 * (w * 2 / 3) && shortOwn.apart());
+      CHECK(shortOwn.count('o') == 2 * left && shortOwn.apart());
       const Canvas same(stripDay({{a, b}}, {{a, b}}), s);
-      CHECK(same.count('o') == 2 * (w * 2 / 3) && same.count('p') >= 3 * third && same.apart());
+      CHECK(same.count('o') == 2 * left && same.count('p') >= 3 * third && same.apart());
       // Back to back, drawn taller than they last: the partner's is not hidden.
       if (b + 5 <= TO) {
         const Canvas next(stripDay({{a, b}}, {{b, static_cast<uint16_t>(b + 5)}}), s);
-        CHECK(next.count('p') >= 2 * third && next.count('o') >= 2 * (w * 2 / 3) && next.apart());
+        CHECK(next.count('p') >= 2 * third && next.count('o') >= 2 * left && next.apart());
       }
     }
   }
