@@ -136,6 +136,99 @@ std::vector<Block> blocks(const std::vector<Entry>& entries) {
   return out;
 }
 
+namespace {
+constexpr int MIN_BAR_H = 2;     // the shortest entry still shows
+constexpr int MIN_SHARED_H = 3;  // light gray dots sit on every other row: a third needs one more
+constexpr int GAP_X = 3;         // between own and partner time side by side
+constexpr int GAP_Y = 1;         // above and below partner time inside own time
+
+struct Span {
+  int from, to;  // minutes
+  int y0, y1;    // rows
+};
+// At least minH rows, moved up where they would leave the strip at the bottom.
+Span withMinHeight(Span s, const int minH, const Rect& strip) {
+  s.y1 = std::max(s.y1, s.y0 + minH);
+  const int overrun = std::clamp(s.y1 - (strip.y + strip.h), 0, s.y0 - strip.y);
+  s.y0 -= overrun;
+  s.y1 -= overrun;
+  return s;
+}
+
+struct Spans {
+  std::array<Span, MAX_RANGES> items{};
+  int count = 0;
+  const Span* begin() const { return items.data(); }
+  const Span* end() const { return items.data() + count; }
+};
+
+Spans spansOf(const bool allDay, const std::array<std::array<uint16_t, 2>, MAX_RANGES>& ranges, const int count,
+              const int fromMin, const int toMin, const Rect& strip) {
+  Spans out;
+  if (allDay) {
+    out.items[out.count++] = Span{fromMin, toMin, strip.y, strip.y + strip.h};
+    return out;
+  }
+  for (int i = 0; i < count; ++i) {
+    const int a = std::clamp<int>(ranges[i][0], fromMin, toMin);
+    const int b = std::clamp<int>(ranges[i][1], fromMin, toMin);
+    if (b <= a) continue;
+    const int y0 = strip.y + (a - fromMin) * strip.h / (toMin - fromMin);
+    const int y1 = strip.y + (b - fromMin) * strip.h / (toMin - fromMin);
+    out.items[out.count++] = withMinHeight(Span{a, b, y0, y1}, MIN_BAR_H, strip);
+  }
+  return out;
+}
+
+int sharedRows(const Span& a, const Span& b) { return std::min(a.y1, b.y1) - std::max(a.y0, b.y0); }
+}  // namespace
+
+void overviewBars(const Day& day, const int fromMin, const int toMin, const Rect& strip, std::vector<Bar>& out) {
+  out.clear();
+  if (toMin <= fromMin || strip.w <= 0 || strip.h <= 0) return;
+  const Spans own = spansOf(day.allDay, day.ranges, day.rangeCount, fromMin, toMin, strip);
+  const Spans partner = spansOf(day.otherAllDay, day.otherRanges, day.otherRangeCount, fromMin, toMin, strip);
+  for (const Span& p : partner) out.push_back({Bar::Kind::Partner, {strip.x, p.y0, strip.w, p.y1 - p.y0}});
+  const size_t firstOwn = out.size();
+  for (const Span& o : own) out.push_back({Bar::Kind::Own, {strip.x, o.y0, strip.w, o.y1 - o.y0}});
+
+  const int ownW = strip.w * 2 / 3;
+  const int thirdX = strip.x + ownW + GAP_X;
+  const int thirdW = strip.x + strip.w - thirdX;
+  if (thirdW <= 0) return;
+  std::array<Bar, MAX_RANGES> thirds{};
+  int thirdCount = 0;
+  for (const Span& p : partner) {
+    // Short entries are drawn taller than they last, so neighbours can meet on a
+    // row. They share the width only when that would hide the partner entry.
+    int visible = p.y1 - p.y0;
+    bool shares = false;
+    for (const Span& o : own) {
+      const int rows = sharedRows(o, p);
+      if (rows <= 0) continue;
+      visible -= rows;
+      shares = shares || (o.from < p.to && p.from < o.to);
+    }
+    if (!shares && visible >= MIN_BAR_H) continue;
+    if (visible == p.y1 - p.y0) continue;  // rounding put them on separate rows
+
+    const Span third = withMinHeight(p, MIN_SHARED_H, strip);
+    for (int i = 0; i < own.count; ++i) {
+      const Span& o = own.items[i];
+      if (sharedRows(o, third) <= 0) continue;
+      const int y0 = std::max(o.y0, third.y0 - GAP_Y);
+      const int y1 = std::min(o.y1, third.y1 + GAP_Y);
+      // Side by side all along: a bar of its own width keeps its round corners.
+      if (y0 == o.y0 && y1 == o.y1) out[firstOwn + i].area.w = ownW;
+      out.push_back({Bar::Kind::Gap, {strip.x + ownW, y0, strip.w - ownW, y1 - y0}});
+    }
+    // The whole entry, not just the shared part: beside own time it is the
+    // third, elsewhere it lies on the partner's own full-width area.
+    thirds[thirdCount++] = {Bar::Kind::Partner, {thirdX, third.y0, thirdW, third.y1 - third.y0}};
+  }
+  out.insert(out.end(), thirds.begin(), thirds.begin() + thirdCount);
+}
+
 // ── From the stored calendar ───────────────────────────────────────────────
 
 namespace {

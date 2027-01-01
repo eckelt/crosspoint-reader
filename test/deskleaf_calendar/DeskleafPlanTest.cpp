@@ -1,5 +1,6 @@
 // Host tests for lib/DeskleafCalendar/DeskleafPlan: the availability views'
 // days and entries, built from stored calendar events.
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -123,11 +124,149 @@ void fromCalendar() {
   CHECK(entriesOn(events, "2026-12-14").size() == 3);
 }
 
+// ── Overview strip ─────────────────────────────────────────────────────────
+// The bars are painted into characters, one per pixel, as the device does:
+// 'o' own, 'p' partner, ' ' gap, '.' untouched. Corners are left square.
+constexpr int FROM = 7 * 60, TO = 20 * 60;
+
+struct Canvas {
+  Rect strip;
+  std::vector<std::string> rows;  // the strip plus one pixel around it
+  std::vector<Bar> bars;
+
+  Canvas(const Day& day, const Rect& s) : strip(s), rows(s.h + 2, std::string(s.w + 2, '.')) {
+    overviewBars(day, FROM, TO, s, bars);
+    for (const Bar& b : bars) {
+      const char c = b.kind == Bar::Kind::Own ? 'o' : b.kind == Bar::Kind::Partner ? 'p' : ' ';
+      for (int y = b.area.y; y < b.area.y + b.area.h; ++y) {
+        for (int x = b.area.x; x < b.area.x + b.area.w; ++x) rows.at(y - s.y + 1).at(x - s.x + 1) = c;
+      }
+    }
+  }
+  std::string row(const int minute) const { return at((minute - FROM) * strip.h / (TO - FROM)); }
+  std::string at(const int y) const { return rows.at(y + 1).substr(1, strip.w); }
+  int count(const char c) const {
+    int n = 0;
+    for (const auto& r : rows) n += static_cast<int>(std::count(r.begin(), r.end(), c));
+    return n;
+  }
+  // Own and partner pixels never touch side by side.
+  bool apart() const {
+    for (const auto& r : rows) {
+      if (r.find("op") != std::string::npos || r.find("po") != std::string::npos) return false;
+    }
+    return true;
+  }
+};
+
+using Ranges = std::vector<std::array<uint16_t, 2>>;
+Day stripDay(const Ranges& own, const Ranges& partner, bool ownAllDay = false, bool partnerAllDay = false) {
+  Day d;
+  d.allDay = ownAllDay;
+  d.otherAllDay = partnerAllDay;
+  for (const auto& r : own) d.ranges[d.rangeCount++] = r;
+  for (const auto& r : partner) d.otherRanges[d.otherRangeCount++] = r;
+  return d;
+}
+constexpr uint16_t at(const int h, const int m = 0) { return static_cast<uint16_t>(h * 60 + m); }
+
+void overviewStrip() {
+  const Rect strip{5, 9, 30, 52};  // 4 rows an hour
+  const std::string own(30, 'o'), partner(30, 'p'), none(30, '.');
+  const std::string both = std::string(20, 'o') + "   " + std::string(7, 'p');
+  const std::string notch = std::string(20, 'o') + std::string(10, ' ');
+
+  {  // nothing planned
+    CHECK(Canvas(stripDay({}, {}), strip).bars.empty());
+  }
+  {  // apart, and back to back: each alone in the full width
+    const Canvas c(stripDay({{at(9), at(11)}}, {{at(11), at(12)}, {at(15), at(16)}}), strip);
+    CHECK(c.row(at(9)) == own && c.row(at(10, 45)) == own);
+    CHECK(c.row(at(11)) == partner && c.row(at(15)) == partner && c.row(at(13)) == none);
+    CHECK(c.bars.size() == 3 && c.count(' ') == 0);
+  }
+  {  // partly: full, shared, full
+    const Canvas c(stripDay({{at(9), at(12)}}, {{at(11), at(14)}}), strip);
+    CHECK(c.row(at(9)) == own && c.row(at(10, 30)) == own);
+    CHECK(c.row(at(10, 45)) == notch);  // a row of white above the partner's third
+    CHECK(c.row(at(11)) == both && c.row(at(11, 45)) == both);
+    CHECK(c.row(at(12)) == partner && c.row(at(13, 45)) == partner && c.row(at(14)) == none);
+    CHECK(c.apart());
+  }
+  {  // partner time inside own time
+    const Canvas c(stripDay({{at(9), at(17)}}, {{at(12), at(13)}}), strip);
+    CHECK(c.row(at(11, 30)) == own && c.row(at(11, 45)) == notch && c.row(at(12)) == both);
+    CHECK(c.row(at(12, 45)) == both && c.row(at(13)) == notch && c.row(at(13, 15)) == own);
+  }
+  {  // own time inside partner time
+    const Canvas c(stripDay({{at(12), at(13)}}, {{at(9), at(17)}}), strip);
+    CHECK(c.row(at(11, 45)) == partner && c.row(at(12)) == both && c.row(at(12, 45)) == both);
+    CHECK(c.row(at(13)) == partner && c.count('o') == 4 * 20);
+  }
+  {  // the same time: side by side, the own bar with its own width (round corners)
+    const Canvas c(stripDay({{at(9), at(11)}}, {{at(9), at(11)}}), strip);
+    CHECK(c.row(at(9)) == both && c.row(at(10, 45)) == both && c.row(at(11)) == none);
+    CHECK(c.bars.size() == 4 && c.bars[1].kind == Bar::Kind::Own && c.bars[1].area.w == 20);
+  }
+  {  // all-day alone
+    CHECK(Canvas(stripDay({}, {}, true), strip).count('o') == 30 * 52);
+    CHECK(Canvas(stripDay({}, {}, false, true), strip).count('p') == 30 * 52);
+  }
+  {  // all-day own, timed partner; own ranges add nothing to an all-day bar
+    const Canvas c(stripDay({{at(8), at(9)}}, {{at(15), at(17)}}, true), strip);
+    CHECK(c.at(0) == own && c.row(at(15)) == both && c.row(at(16, 45)) == both && c.at(51) == own);
+  }
+  {  // all-day partner, timed own
+    const Canvas c(stripDay({{at(9), at(12)}}, {}, false, true), strip);
+    CHECK(c.at(0) == partner && c.row(at(9)) == both && c.row(at(11, 45)) == both && c.row(at(12)) == partner);
+  }
+  {  // both all-day
+    const Canvas c(stripDay({}, {}, true, true), strip);
+    CHECK(c.at(0) == both && c.at(51) == both && c.count('o') == 20 * 52 && c.count('p') == 7 * 52);
+  }
+  {  // several pieces: one partner entry across two own ones, a second one inside
+    const Canvas c(stripDay({{at(8), at(10)}, {at(12), at(18)}}, {{at(9), at(13)}, {at(15), at(16)}}), strip);
+    CHECK(c.row(at(8)) == own && c.row(at(9)) == both && c.row(at(10)) == partner && c.row(at(11, 45)) == partner);
+    CHECK(c.row(at(12)) == both && c.row(at(13)) == notch && c.row(at(14)) == own);
+    CHECK(c.row(at(15)) == both && c.row(at(17)) == own && c.apart());
+  }
+  {  // a short own entry right before a long partner one: drawn taller, still full width
+    const Canvas c(stripDay({{at(12), at(12, 5)}}, {{at(12, 5), at(14)}}), strip);
+    CHECK(c.row(at(12)) == own && c.row(at(13)) == partner && c.bars.size() == 2);
+  }
+  {  // time outside 07-20 h is cut off and shares nothing
+    const Canvas c(stripDay({{at(5), at(8)}, {at(19), at(23)}}, {{at(5), at(7)}, {at(21), at(22)}}), strip);
+    CHECK(c.at(0) == own && c.at(51) == own && c.count('p') == 0);
+  }
+  // Short ones in the narrowest strips (weekend, and beside a month name):
+  // wherever they fall, both stay visible and apart.
+  for (const int w : {20, 25, 32, 37, 50}) {
+    for (int m = FROM; m < TO; m += 5) {
+      const uint16_t a = static_cast<uint16_t>(m), b = static_cast<uint16_t>(m + 5);
+      const int third = w - w * 2 / 3 - 3;
+      const Rect s{0, 0, w, 42};
+      for (const Canvas& c : {Canvas(stripDay({{FROM, TO}}, {{a, b}}), s), Canvas(stripDay({}, {{a, b}}, true), s)}) {
+        CHECK(c.count('p') == 3 * third && c.apart());
+      }
+      const Canvas shortOwn(stripDay({{a, b}}, {{FROM, TO}}), s);
+      CHECK(shortOwn.count('o') == 2 * (w * 2 / 3) && shortOwn.apart());
+      const Canvas same(stripDay({{a, b}}, {{a, b}}), s);
+      CHECK(same.count('o') == 2 * (w * 2 / 3) && same.count('p') >= 3 * third && same.apart());
+      // Back to back, drawn taller than they last: the partner's is not hidden.
+      if (b + 5 <= TO) {
+        const Canvas next(stripDay({{a, b}}, {{b, static_cast<uint16_t>(b + 5)}}), s);
+        CHECK(next.count('p') >= 2 * third && next.count('o') >= 2 * (w * 2 / 3) && next.apart());
+      }
+    }
+  }
+}
+
 int runPlanTests() {
   symbols();
   dates();
   blockClusters();
   holidays();
   fromCalendar();
+  overviewStrip();
   return failures;
 }

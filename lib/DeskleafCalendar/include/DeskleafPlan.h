@@ -64,6 +64,24 @@ struct Block {
 };
 std::vector<Block> blocks(const std::vector<Entry>& entries);
 
+// A day's strip in the overview as areas to paint in order; later ones cover
+// earlier ones. Alone, own and partner time take the full width. Where they
+// overlap, own time keeps the left two thirds and partner time the right third.
+struct Rect {
+  int x = 0;
+  int y = 0;
+  int w = 0;
+  int h = 0;
+};
+struct Bar {
+  enum class Kind : uint8_t { Own, Partner, Gap };  // Gap: white, keeps the two apart
+  Kind kind = Kind::Own;
+  Rect area;
+};
+// `strip` spans the minutes fromMin..toMin; time outside is cut off. `out` is
+// cleared first, so one vector can serve a whole grid.
+void overviewBars(const Day& day, int fromMin, int toMin, const Rect& strip, std::vector<Bar>& out);
+
 // ── From the stored calendar (no network) ──────────────────────────────────
 // Own time comes from OWN_CALENDAR, the partner's (family, Kita) from
 // PARTNER_CALENDAR; other calendars are left out, as in /plan of book.ecke.lt.

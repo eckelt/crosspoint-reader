@@ -617,10 +617,12 @@ void PlanActivity::render(RenderLock&&) {
 
 void PlanActivity::renderOverview() {
   // Each day is a small upright timeline like a week column: 07 h at the top,
-  // 20 h at the bottom, busy time light gray on a pale strip.
+  // 20 h at the bottom.
   const Grid g = gridLayout();
   const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
   const int numW = renderer.getTextWidth(SMALL_FONT_ID, "28") + 4;
+  std::vector<deskleaf::plan::Bar> bars;  // reused for every day
+  bars.reserve(16);                       // a busy day; more only for many overlaps
 
   for (int i = 0; i < dayCount; ++i) {
     int x, y, w, h;
@@ -663,37 +665,26 @@ void PlanActivity::renderOverview() {
 
     // Free and busy at a glance: free time white inside a faint dotted
     // outline, partner time (family, Kita) light gray, own work dark gray.
-    // Partner time never blocks the day.
-    const auto paintRanges = [&](const std::array<std::array<uint16_t, 2>, deskleaf::plan::MAX_RANGES>& ranges,
-                                 const int count, const Color color) {
-      for (int r = 0; r < count; ++r) {
-        const int a = std::clamp<int>(ranges[r][0], BAR_FROM, BAR_TO);
-        const int b = std::clamp<int>(ranges[r][1], BAR_FROM, BAR_TO);
-        if (b <= a) continue;
-        const int y0 = by + (a - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-        const int y1 = by + (b - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-        renderer.fillRoundedRect(bx, y0, bw, std::max(2, y1 - y0), std::min(3, std::max(1, (y1 - y0) / 2)), color);
-      }
-    };
+    // Partner time never blocks the day; where both overlap it takes the right third.
     const bool anything = d.allDay || d.otherAllDay || d.rangeCount > 0 || d.otherRangeCount > 0;
     if (d.holiday && !anything) {
       fillArea(renderer, x + 2, y + 2, w - 4, h - 4, true);  // the whole day pale, no strip
     } else if (bw > 3 && bh > 3) {
       if (isToday) renderer.fillRoundedRect(bx - 1, by - 1, bw + 2, bh + 2, 3, Color::White);
-      if (d.allDay) {
-        renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::DarkGray);
-      } else if (!weekend || anything) {
-        if (d.otherAllDay) {
-          renderer.fillRoundedRect(bx, by, bw, bh, 3, Color::LightGray);
+      if (!d.allDay && !d.otherAllDay && (!weekend || anything)) dottedOutline(renderer, bx, by, bw, bh);
+      deskleaf::plan::overviewBars(d, BAR_FROM, BAR_TO, {bx, by, bw, bh}, bars);
+      for (const auto& bar : bars) {
+        const auto& a = bar.area;
+        if (bar.kind == deskleaf::plan::Bar::Kind::Gap) {
+          renderer.fillRect(a.x, a.y, a.w, a.h, false);
         } else {
-          dottedOutline(renderer, bx, by, bw, bh);
+          renderer.fillRoundedRect(a.x, a.y, a.w, a.h, std::clamp(a.h / 2, 1, 3),
+                                   bar.kind == deskleaf::plan::Bar::Kind::Own ? Color::DarkGray : Color::LightGray);
         }
-        paintRanges(d.otherRanges, d.otherRangeCount, Color::LightGray);
-        paintRanges(d.ranges, d.rangeCount, Color::DarkGray);
-        if (!weekend) {
-          const int noon = by + (NOON - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
-          renderer.drawLine(bx - 4, noon, bx - 2, noon, !isToday);
-        }
+      }
+      if (!weekend && !d.allDay) {
+        const int noon = by + (NOON - BAR_FROM) * bh / (BAR_TO - BAR_FROM);
+        renderer.drawLine(bx - 4, noon, bx - 2, noon, !isToday);
       }
     }
   }

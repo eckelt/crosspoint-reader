@@ -166,11 +166,13 @@ Wi-Fi) when the last sync is older than an hour, and what it brings is drawn
 at once.
 
 - No header in either view; the grids start at the top of the screen.
-- Overview: from the Monday of the current week; own work black, partner time (family, Kita; `o`/`go`) light gray and
-  never blocking, free time white in a faint dotted outline. Switching
+- Overview: from the Monday of the current week. Switching
   between overview and week does a half refresh against ghosting. One row per week, weekends half as wide; each day is a small
   upright timeline (07:00 at the top, 20:00 at the bottom, a tick at 13:00):
-  own busy time black, Ohana's light gray (never blocking), free time white in a
+  own busy time dark gray, Ohana's (family, Kita) light gray (never blocking). Alone, each fills
+  the strip's width; where they overlap, own time keeps the left two thirds and
+  Ohana's takes the right third with a white gap, also when one or both are
+  all-day (`overviewBars` in `lib/DeskleafCalendar`). Free time is white in a
   faint dotted outline, holidays a pale cell. Month names stand upright in a
   narrow strip before each month's first day. No cursor: today is inverted (black cell, white
   number, the strip unchanged).
